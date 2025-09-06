@@ -1,10 +1,10 @@
 import { Queue, Worker, Job } from 'bullmq';
 import IORedis from 'ioredis';
-import { GoogleGenAI } from "@google/genai";
 import { fal } from "@fal-ai/client";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from './storageService';
+import { generateMusicVideoThumbnail, generateMusicVideoDescription } from './falService';
 import db from '../database';
 import type { Instrument } from '../types';
 
@@ -74,72 +74,18 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
   try {
     updateJobProgress(jobId, 'processing', 10, 'Starting thumbnail generation...');
     
-    const API_KEY = process.env.API_KEY;
-    if (!API_KEY) {
-      throw new Error("API_KEY environment variable is not set.");
-    }
-
-    const ai = new GoogleGenAI({ apiKey: API_KEY });
-
-    if (!instrument.imageUrl) {
-      throw new Error('Instrument is missing image URL');
-    }
-
-    updateJobProgress(jobId, 'processing', 30, 'Loading instrument image...');
-    const instrumentBase64 = loadImageAsBase64(instrument.imageUrl);
-
-    updateJobProgress(jobId, 'processing', 50, 'Generating thumbnail with Gemini...');
-    const userPhotoBase64 = userPhoto.includes('data:') 
-      ? userPhoto.split(',')[1] 
-      : userPhoto;
-
-    const musicVideoPrompt = [
-      { 
-        text: `Create an exciting music video thumbnail featuring the person from the user photo playing a ${instrument.name}. 
-               The scene should be dynamic and energetic, like a professional music video.
-               The person should be in an expressive, engaging pose while playing the instrument.
-               Use dramatic lighting, vibrant colors, and a concert-like atmosphere.
-               The background should be visually striking - think concert stage, studio with neon lights, or outdoor performance venue.
-               The image should capture the energy and passion of live music performance.
-               Make it look like a thumbnail for a viral music video on social media.
-               High quality, photorealistic, and visually stunning.` 
-      },
-      {
-        inlineData: {
-          mimeType: "image/png",
-          data: instrumentBase64,
-        },
-      },
-      {
-        inlineData: {
-          mimeType: "image/png",
-          data: userPhotoBase64,
-        },
-      }
-    ];
-
-    const imageResponse = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image-preview',
-      contents: musicVideoPrompt,
-    });
-
-    const imagePart = imageResponse.candidates?.[0]?.content?.parts?.find(part => part.inlineData);
-
-    if (!imagePart?.inlineData?.data) {
-      throw new Error("API did not return a valid music video thumbnail.");
-    }
-    
-    const thumbnailImage = `data:image/png;base64,${imagePart.inlineData.data}`;
+    updateJobProgress(jobId, 'processing', 30, 'Generating thumbnail with FAL AI...');
+    const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
 
     updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
     const thumbnailFileName = generateFileName('thumbnail', 'png');
-    const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImage, thumbnailFileName);
+    const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImageUrl, thumbnailFileName);
 
     updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
     
     return {
       thumbnailUrl: thumbnailB2Url,
-      thumbnailImage,
+      thumbnailImage: thumbnailImageUrl,
     };
   } catch (error) {
     updateJobProgress(jobId, 'failed', 0, `Thumbnail generation failed: ${error}`);

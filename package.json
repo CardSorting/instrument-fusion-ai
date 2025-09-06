@@ -10,7 +10,6 @@
   },
   "dependencies": {
     "@fal-ai/client": "^1.6.2",
-    "@google/genai": "^1.17.0",
     "backblaze-b2": "^1.7.1",
     "better-sqlite3": "^12.2.0",
     "bullmq": "^5.58.5",

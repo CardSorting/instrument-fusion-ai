@@ -1,0 +1,7 @@
+{
+  "/api/combinations/route": "/api/combinations",
+  "/api/history/route": "/api/history",
+  "/api/jobs/[jobId]/route": "/api/jobs/[jobId]",
+  "/_not-found/page": "/_not-found",
+  "/page": "/"
+}
