@@ -395,18 +395,15 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
     await updateJobProgress(jobId, 'processing', 30, 'Generating thumbnail with FAL AI...');
     const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
 
-    await updateJobProgress(jobId, 'processing', 60, 'Applying smart cropping for 16:9 aspect ratio...');
-    const croppedThumbnailUrl = await convertTo16x9ForVeo3(thumbnailImageUrl);
-
-    await updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
-    const thumbnailFileName = generateFileName('thumbnail', 'jpg');
-    const thumbnailB2Url = await downloadAndUploadToB2(croppedThumbnailUrl, thumbnailFileName, 'image/jpeg');
+    await updateJobProgress(jobId, 'processing', 60, 'Uploading thumbnail to storage...');
+    const thumbnailFileName = generateFileName('thumbnail', 'png');
+    const thumbnailB2Url = await downloadAndUploadToB2(thumbnailImageUrl, thumbnailFileName, 'image/png');
 
     await updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
     
     return {
       thumbnailUrl: thumbnailB2Url,
-      thumbnailImage: croppedThumbnailUrl,
+      thumbnailImage: thumbnailImageUrl,
     };
   } catch (error) {
     await updateJobProgress(jobId, 'failed', 0, `Thumbnail generation failed: ${error}`);
@@ -438,19 +435,19 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
     }
     
-    // Thumbnail is already cropped to 16:9, use it directly
+    // Use thumbnail directly - Kling supports dynamic aspect ratios
     const resizedThumbnailUrl = thumbnailUrl;
     
-    await updateJobProgress(jobId, 'processing', 50, 'Generating video with FAL...');
-    console.log(`Generating video with resized thumbnail URL: ${resizedThumbnailUrl}`);
+    await updateJobProgress(jobId, 'processing', 50, 'Generating video with Kling 2.1 Master...');
+    console.log(`Generating video with thumbnail URL: ${resizedThumbnailUrl}`);
     
-    const result = await fal.subscribe("fal-ai/veo3/image-to-video", {
+    const result = await fal.subscribe("fal-ai/kling-video/v2.1/master/image-to-video", {
       input: {
         prompt: "Subtle breathing and natural micro-movements to bring the image to life",
         image_url: resizedThumbnailUrl,
-        duration: "8s",
-        generate_audio: false,
-        resolution: "720p"
+        duration: "5",
+        negative_prompt: "blur, distort, and low quality",
+        cfg_scale: 0.5
       },
       logs: true,
       onQueueUpdate: (update) => {
