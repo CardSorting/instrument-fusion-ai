@@ -6,6 +6,7 @@ import * as path from "node:path";
 import sharp from 'sharp';
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from './storageService';
 import { generateMusicVideoThumbnail } from './falService';
+import { JobPersistenceService } from './jobPersistenceService';
 import db from '../database';
 import type { Instrument } from '../types';
 
@@ -518,14 +519,18 @@ export const updateJobProgress = async (jobId: string, status: JobProgress['stat
   };
   
   try {
+    // Always update persistent database first
+    await JobPersistenceService.updateJobProgress(jobId, status, progress, message, result, error);
+    
+    // Also update Redis for fast access (if available)
     if (await isRedisAvailable()) {
       const key = getJobProgressKey(jobId);
       await redisService.setex(key, 3600, JSON.stringify(jobProgressData)); // Expire after 1 hour
-      console.log(`Updated job progress for ${jobId}: ${status} - ${message}`);
+      console.log(`Updated job progress (Redis + DB) for ${jobId}: ${status} - ${message}`);
     } else {
       // Fallback to in-memory storage
       jobProgressFallback.set(jobId, jobProgressData);
-      console.log(`Updated job progress (fallback) for ${jobId}: ${status} - ${message}`);
+      console.log(`Updated job progress (DB + fallback) for ${jobId}: ${status} - ${message}`);
     }
   } catch (error) {
     // Fallback to in-memory storage on error
@@ -536,30 +541,48 @@ export const updateJobProgress = async (jobId: string, status: JobProgress['stat
 
 export const getJobProgress = async (jobId: string): Promise<JobProgress | undefined> => {
   try {
+    // First try Redis for fast access
     if (await isRedisAvailable()) {
       const key = getJobProgressKey(jobId);
       const data = await redisService.get(key);
       
-      if (!data) {
-        console.log(`No job progress found for ${jobId}`);
-        return undefined;
+      if (data) {
+        return JSON.parse(data) as JobProgress;
+      }
+    }
+    
+    // If not in Redis, check in-memory fallback
+    const fallbackProgress = jobProgressFallback.get(jobId);
+    if (fallbackProgress) {
+      return fallbackProgress;
+    }
+    
+    // Finally, check persistent database
+    const persistentJob = await JobPersistenceService.getJobProgress(jobId);
+    if (persistentJob) {
+      const jobProgress: JobProgress = {
+        jobId: persistentJob.id,
+        status: persistentJob.status,
+        progress: persistentJob.progress,
+        message: persistentJob.message,
+        result: persistentJob.result,
+        error: persistentJob.error,
+      };
+      
+      // Cache in Redis if available
+      if (await isRedisAvailable()) {
+        const key = getJobProgressKey(jobId);
+        await redisService.setex(key, 3600, JSON.stringify(jobProgress));
       }
       
-      return JSON.parse(data) as JobProgress;
-    } else {
-      // Fallback to in-memory storage
-      const progress = jobProgressFallback.get(jobId);
-      if (!progress) {
-        console.log(`No job progress found (fallback) for ${jobId}`);
-        return undefined;
-      }
-      return progress;
+      return jobProgress;
     }
+    
+    console.log(`No job progress found for ${jobId}`);
+    return undefined;
   } catch (error) {
-    // Fallback to in-memory storage on error
-    const progress = jobProgressFallback.get(jobId);
-    console.error(`Failed to get job progress for ${jobId}, using fallback:`, error);
-    return progress;
+    console.error(`Failed to get job progress for ${jobId}:`, error);
+    return undefined;
   }
 };
 
@@ -622,9 +645,12 @@ export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto:
 export const startVideoGenerationWorkflow = async (combinationId: number, imageUrl: string): Promise<string> => {
   const jobId = `video-generation-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
   
-  await updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
-  
   try {
+    // Create persistent job record
+    await JobPersistenceService.createJob(jobId, 'video-generation', combinationId);
+    
+    await updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
+    
     // Step 1: Generate video
     await videoQueue.add('generate-video', {
       combinationId,
@@ -636,6 +662,52 @@ export const startVideoGenerationWorkflow = async (combinationId: number, imageU
   } catch (error) {
     await updateJobProgress(jobId, 'failed', 0, `Video generation workflow failed: ${error}`);
     throw error;
+  }
+};
+
+// Job recovery mechanism
+export const recoverActiveJobs = async (): Promise<void> => {
+  try {
+    console.log('Starting job recovery process...');
+    
+    const activeJobs = await JobPersistenceService.getActiveJobs();
+    console.log(`Found ${activeJobs.length} active jobs to recover`);
+    
+    for (const job of activeJobs) {
+      try {
+        if (job.type === 'video-generation' && job.combinationId) {
+          // Get the combination data to resume video generation
+          const stmt = db.prepare(`
+            SELECT generated_image FROM combinations WHERE id = ?
+          `);
+          const combination = stmt.get(job.combinationId) as any;
+          
+          if (combination && combination.generated_image) {
+            console.log(`Recovering video generation job: ${job.id}`);
+            
+            // Re-add the job to the queue
+            await videoQueue.add('generate-video', {
+              combinationId: job.combinationId,
+              thumbnailUrl: combination.generated_image,
+              jobId: job.id,
+            });
+            
+            // Update job status to processing
+            await updateJobProgress(job.id, 'processing', job.progress, 'Job recovered and resumed...');
+          } else {
+            console.log(`Cannot recover job ${job.id}: missing combination data`);
+            await updateJobProgress(job.id, 'failed', 0, 'Job recovery failed: missing combination data');
+          }
+        }
+      } catch (error) {
+        console.error(`Failed to recover job ${job.id}:`, error);
+        await updateJobProgress(job.id, 'failed', 0, `Job recovery failed: ${error}`);
+      }
+    }
+    
+    console.log('Job recovery process completed');
+  } catch (error) {
+    console.error('Job recovery process failed:', error);
   }
 };
 

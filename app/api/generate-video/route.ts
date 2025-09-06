@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { downloadAndUploadToB2, generateFileName } from '@/lib/services/storageService';
 import { startVideoGenerationWorkflow } from '@/lib/services/queueService';
 import db from '@/lib/database';
+import '@/lib/serverInit'; // Initialize server on first import
 
 // FAL configuration is now handled in queueService.ts
 

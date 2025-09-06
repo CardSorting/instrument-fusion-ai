@@ -94,6 +94,23 @@ export function initializeDatabase() {
       UNIQUE(instrument_name)
     )
   `);
+
+  // Table for persistent job tracking
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS jobs (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      progress INTEGER DEFAULT 0,
+      message TEXT,
+      result TEXT,
+      error TEXT,
+      combination_id INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (combination_id) REFERENCES combinations (id)
+    )
+  `);
 }
 
 // Initialize database on import

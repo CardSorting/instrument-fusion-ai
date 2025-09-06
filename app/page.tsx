@@ -18,6 +18,68 @@ const App: React.FC = () => {
   const [currentCombinationId, setCurrentCombinationId] = useState<number | null>(null);
   const [currentStep, setCurrentStep] = useState<number>(1);
 
+  // Load persisted state on component mount
+  useEffect(() => {
+    const loadPersistedState = () => {
+      try {
+        const persistedCombinationId = localStorage.getItem('currentCombinationId');
+        const persistedJobId = localStorage.getItem('currentJobId');
+        const persistedStep = localStorage.getItem('currentStep');
+        const persistedResult = localStorage.getItem('generatedResult');
+        
+        if (persistedCombinationId) {
+          setCurrentCombinationId(parseInt(persistedCombinationId));
+        }
+        
+        if (persistedStep) {
+          setCurrentStep(parseInt(persistedStep));
+        }
+        
+        if (persistedResult) {
+          setGeneratedResult(JSON.parse(persistedResult));
+        }
+        
+        if (persistedJobId) {
+          setCurrentJobId(persistedJobId);
+          setIsLoading(true);
+        }
+      } catch (error) {
+        console.error('Error loading persisted state:', error);
+      }
+    };
+
+    loadPersistedState();
+  }, []);
+
+  // Check for existing jobs on component mount
+  useEffect(() => {
+    const checkExistingJobs = async () => {
+      try {
+        // Check if there are any active jobs for the current combination
+        if (currentCombinationId) {
+          const response = await fetch(`/api/jobs?combinationId=${currentCombinationId}`);
+          if (response.ok) {
+            const jobs = await response.json();
+            const activeJob = jobs.find((job: any) => 
+              job.status === 'pending' || job.status === 'processing'
+            );
+            
+            if (activeJob) {
+              console.log('Found existing active job:', activeJob.id);
+              setCurrentJobId(activeJob.id);
+              setIsLoading(true);
+              setCurrentStep(4); // Go to video generation step
+            }
+          }
+        }
+      } catch (error) {
+        console.error('Error checking existing jobs:', error);
+      }
+    };
+
+    checkExistingJobs();
+  }, [currentCombinationId]);
+
   // Poll for job progress
   useEffect(() => {
     if (!currentJobId) return;
@@ -68,6 +130,35 @@ const App: React.FC = () => {
     }
   };
 
+  // Persist state changes to localStorage
+  useEffect(() => {
+    if (currentCombinationId) {
+      localStorage.setItem('currentCombinationId', currentCombinationId.toString());
+    } else {
+      localStorage.removeItem('currentCombinationId');
+    }
+  }, [currentCombinationId]);
+
+  useEffect(() => {
+    if (currentJobId) {
+      localStorage.setItem('currentJobId', currentJobId);
+    } else {
+      localStorage.removeItem('currentJobId');
+    }
+  }, [currentJobId]);
+
+  useEffect(() => {
+    localStorage.setItem('currentStep', currentStep.toString());
+  }, [currentStep]);
+
+  useEffect(() => {
+    if (generatedResult) {
+      localStorage.setItem('generatedResult', JSON.stringify(generatedResult));
+    } else {
+      localStorage.removeItem('generatedResult');
+    }
+  }, [generatedResult]);
+
   const handleReset = () => {
     setSelectedInstrument(null);
     setGeneratedResult(null);
@@ -78,6 +169,12 @@ const App: React.FC = () => {
     setJobProgress(null);
     setCurrentCombinationId(null);
     setCurrentStep(1);
+    
+    // Clear localStorage
+    localStorage.removeItem('currentCombinationId');
+    localStorage.removeItem('currentJobId');
+    localStorage.removeItem('currentStep');
+    localStorage.removeItem('generatedResult');
   };
 
   const handleStepChange = (step: number) => {

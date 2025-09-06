@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getJobProgress } from '@/lib/services/queueService';
+import { JobPersistenceService } from '@/lib/services/jobPersistenceService';
+import '@/lib/serverInit'; // Initialize server on first import
 
 export async function GET(
   request: NextRequest,
@@ -12,7 +14,23 @@ export async function GET(
       return NextResponse.json({ error: 'Job ID is required' }, { status: 400 });
     }
 
-    const progress = await getJobProgress(jobId);
+    // Try to get job progress from the queue service first
+    let progress = await getJobProgress(jobId);
+    
+    // If not found, try to get from persistent storage
+    if (!progress) {
+      const persistentJob = await JobPersistenceService.getJobProgress(jobId);
+      if (persistentJob) {
+        progress = {
+          jobId: persistentJob.id,
+          status: persistentJob.status,
+          progress: persistentJob.progress,
+          message: persistentJob.message,
+          result: persistentJob.result,
+          error: persistentJob.error,
+        };
+      }
+    }
     
     if (!progress) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });
