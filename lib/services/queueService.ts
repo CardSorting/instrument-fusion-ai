@@ -298,7 +298,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
         aspect_ratio: "auto",
         resolution: "720p",
         num_frames: 81,
-        frames_per_second: 16,
+        frames_per_second: 24,
         num_inference_steps: 27,
         enable_safety_checker: true,
         enable_prompt_expansion: false,
