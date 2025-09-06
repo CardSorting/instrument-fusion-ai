@@ -11,6 +11,7 @@ import type { Instrument } from '../types';
 // Redis connection
 const redis = new IORedis(process.env.REDIS_URL || 'redis://:MyStrongPassword123!@108.175.14.173:6379', {
   maxRetriesPerRequest: null,
+  enableReadyCheck: false,
 });
 
 // Job types

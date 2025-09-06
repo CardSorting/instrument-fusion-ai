@@ -1,3 +1,5 @@
 {
+  "/api/combinations/route": "app/api/combinations/route.js",
+  "/api/generate-video/route": "app/api/generate-video/route.js",
   "/page": "app/page.js"
 }
