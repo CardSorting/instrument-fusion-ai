@@ -60,20 +60,55 @@ async function testVideoGeneration() {
   }
   
   // Import the queue service
-  const { startVideoGenerationWorkflow, getJobProgress, cleanup } = await importQueueService();
+  const { startVideoGenerationWorkflow, getJobProgress, cleanup, startThumbnailGenerationWorkflow } = await importQueueService();
   
-  // Test thumbnail URL from Backblaze B2
-  const testThumbnailUrl = 'https://f005.backblazeb2.com/file/printeregg/music-videos/thumbnail_1757180622046_b3ia39.png';
+  // Test with a raw user photo URL that will go through the full workflow
+  // This will test both thumbnail generation (with smart cropping) and video generation
+  const testUserPhotoUrl = 'https://storage.googleapis.com/falserverless/model_tests/wan/dragon-warrior.jpg';
+  const testInstrument = {
+    id: 1,
+    name: 'piano',
+    category: 'keyboard',
+    image: 'piano.png'
+  };
   const testCombinationId = 999; // Test combination ID
   
-  console.log(`📸 Using thumbnail URL: ${testThumbnailUrl}`);
+  console.log(`📸 Using raw user photo URL: ${testUserPhotoUrl}`);
+  console.log(`🎹 Test instrument: ${testInstrument.name}`);
   console.log(`🆔 Test combination ID: ${testCombinationId}`);
   
   try {
-    // Start the video generation workflow
+    // First, generate a thumbnail with smart cropping
+    console.log('\n🚀 Starting thumbnail generation workflow...');
+    const thumbnailJobId = await startThumbnailGenerationWorkflow(testInstrument, testUserPhotoUrl);
+    console.log(`✅ Thumbnail job started with ID: ${thumbnailJobId}`);
+    
+    // Wait for thumbnail generation to complete
+    console.log('\n📊 Waiting for thumbnail generation to complete...');
+    let thumbnailProgress = await getJobProgress(thumbnailJobId);
+    while (thumbnailProgress && thumbnailProgress.status !== 'completed' && thumbnailProgress.status !== 'failed') {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      thumbnailProgress = await getJobProgress(thumbnailJobId);
+      if (thumbnailProgress) {
+        console.log(`📈 Thumbnail Progress: ${thumbnailProgress.progress}% - ${thumbnailProgress.status}`);
+      }
+    }
+    
+    if (!thumbnailProgress || thumbnailProgress.status !== 'completed') {
+      throw new Error('Thumbnail generation failed');
+    }
+    
+    const thumbnailUrl = thumbnailProgress.result?.imageUrl;
+    if (!thumbnailUrl) {
+      throw new Error('No thumbnail URL returned from thumbnail generation');
+    }
+    
+    console.log(`✅ Thumbnail generated: ${thumbnailUrl}`);
+    
+    // Now start the video generation workflow with the generated thumbnail
     console.log('\n🚀 Starting video generation workflow...');
-    const jobId = await startVideoGenerationWorkflow(testCombinationId, testThumbnailUrl);
-    console.log(`✅ Job started with ID: ${jobId}`);
+    const jobId = await startVideoGenerationWorkflow(testCombinationId, thumbnailUrl);
+    console.log(`✅ Video job started with ID: ${jobId}`);
     
     // Monitor job progress
     console.log('\n📊 Monitoring job progress...');
