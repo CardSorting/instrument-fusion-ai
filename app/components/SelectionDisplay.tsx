@@ -13,11 +13,19 @@ const InstrumentCard: React.FC<{ instrument: Instrument | null }> = ({ instrumen
       <>
         <div className="w-24 h-24 bg-slate-800/50 rounded-full mb-3 flex items-center justify-center overflow-hidden">
           {instrument.imageUrl ? (
-            <img 
-              src={instrument.imageUrl} 
-              alt={instrument.name}
-              className="w-full h-full object-cover rounded-full"
-            />
+            <>
+              <img 
+                src={instrument.imageUrl} 
+                alt={instrument.name}
+                className="w-full h-full object-cover rounded-full"
+                onError={(e) => {
+                  // Hide the image and show emoji if image fails to load
+                  e.currentTarget.style.display = 'none';
+                  e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                }}
+              />
+              <span className="text-5xl hidden" role="img" aria-label={instrument.name}>{instrument.emoji}</span>
+            </>
           ) : (
             <span className="text-5xl" role="img" aria-label={instrument.name}>{instrument.emoji}</span>
           )}

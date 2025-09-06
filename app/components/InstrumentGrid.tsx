@@ -57,7 +57,13 @@ const InstrumentGrid: React.FC<InstrumentGridProps> = ({ instruments, onSelect, 
                       src={instrument.imageUrl} 
                       alt={instrument.name}
                       className="w-full h-full object-cover"
+                      onError={(e) => {
+                        // Hide the image and show emoji if image fails to load
+                        e.currentTarget.style.display = 'none';
+                        e.currentTarget.nextElementSibling?.classList.remove('hidden');
+                      }}
                     />
+                    <span className="text-4xl sm:text-5xl hidden" role="img" aria-hidden="true">{instrument.emoji}</span>
                   </div>
                 ) : (
                   <span className="text-4xl sm:text-5xl" role="img" aria-hidden="true">{instrument.emoji}</span>
