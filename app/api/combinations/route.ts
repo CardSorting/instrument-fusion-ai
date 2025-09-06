@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import db from '@/lib/database';
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from '@/lib/services/storageService';
+import { startMusicVideoWorkflow } from '@/lib/services/queueService';
 import type { Instrument, SavedCombination, GeneratedResult } from '@/lib/types';
 
 // Configure FAL
@@ -335,32 +336,54 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Generate the music video
-    const result = await generateMusicVideo(instrument, userPhoto);
+    // Start the music video workflow using job queues
+    const jobId = await startMusicVideoWorkflow(instrument, userPhoto);
 
-    // Save to database
+    // Generate text description immediately
+    const API_KEY = process.env.API_KEY;
+    if (!API_KEY) {
+      throw new Error("API_KEY environment variable is not set.");
+    }
+
+    const ai = new GoogleGenAI({ apiKey: API_KEY });
+    const textPrompt = `You are a music video director and creative writer. Create an exciting concept for a music video featuring someone playing a ${instrument.name}. 
+                      Write a compelling description of the music video concept, including the style, mood, and visual elements. 
+                      Make it sound like a viral music video that would get millions of views on social media.
+                      The description should be engaging and capture the energy of the performance.
+                      Format the response as: **Video Title:** [Creative Title] followed by the description.`;
+
+    const textResponse = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: textPrompt,
+    });
+
+    const generatedText = textResponse.text;
+
+    // Save to database with job ID
     const stmt = db.prepare(`
       INSERT INTO combinations (
         instrument1_name, instrument1_emoji, instrument1_category,
         instrument2_name, instrument2_emoji, instrument2_category,
-        generated_text, generated_image, generated_video
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        generated_text, generated_image, generated_video, job_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
       instrument.name, instrument.emoji, instrument.category,
       'Music Video', '🎬', 'Video',
-      result.text, result.image, result.videoUrl || null
+      generatedText, null, null, jobId // Will be updated when job completes
     );
 
     // Update usage stats
     updateUsageStats(instrument.name);
 
-    // Return the result with the database ID
+    // Return the job ID for tracking
     return NextResponse.json({
       id: info.lastInsertRowid,
-      ...result,
-      instrument
+      jobId,
+      text: generatedText,
+      instrument,
+      status: 'processing'
     });
 
   } catch (error) {

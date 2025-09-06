@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Instrument, GeneratedResult } from '@/lib/types';
 import { INSTRUMENTS } from '@/lib/constants';
 import InstrumentGrid from './components/InstrumentGrid';
@@ -9,6 +9,7 @@ import ResultDisplay from './components/ResultDisplay';
 import HistoryDisplay from './components/HistoryDisplay';
 import Loader from './components/Loader';
 import PhotoUpload from './components/PhotoUpload';
+import JobProgress from './components/JobProgress';
 import { SparklesIcon, ShuffleIcon } from './components/icons';
 
 const App: React.FC = () => {
@@ -17,6 +18,43 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [userPhoto, setUserPhoto] = useState<string | null>(null);
+  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
+  const [jobProgress, setJobProgress] = useState<any>(null);
+
+  // Poll for job progress
+  useEffect(() => {
+    if (!currentJobId) return;
+
+    const pollJob = async () => {
+      try {
+        const response = await fetch(`/api/jobs/${currentJobId}`);
+        if (response.ok) {
+          const progress = await response.json();
+          setJobProgress(progress);
+          
+          if (progress.status === 'completed' && progress.result) {
+            setGeneratedResult({
+              image: progress.result.thumbnailUrl,
+              text: generatedResult?.text || '',
+              userPhoto: userPhoto || undefined,
+              videoUrl: progress.result.videoUrl,
+            });
+            setIsLoading(false);
+            setCurrentJobId(null);
+          } else if (progress.status === 'failed') {
+            setError(progress.error || 'Job failed');
+            setIsLoading(false);
+            setCurrentJobId(null);
+          }
+        }
+      } catch (error) {
+        console.error('Error polling job:', error);
+      }
+    };
+
+    const interval = setInterval(pollJob, 2000); // Poll every 2 seconds
+    return () => clearInterval(interval);
+  }, [currentJobId, generatedResult?.text, userPhoto]);
 
   const handleSelectInstrument = (instrument: Instrument) => {
     if (isLoading) return;
@@ -35,6 +73,8 @@ const App: React.FC = () => {
     setError(null);
     setIsLoading(false);
     setUserPhoto(null);
+    setCurrentJobId(null);
+    setJobProgress(null);
   };
 
   const handleRandomize = () => {
@@ -63,6 +103,7 @@ const App: React.FC = () => {
     setIsLoading(true);
     setError(null);
     setGeneratedResult(null);
+    setJobProgress(null);
 
     try {
       const response = await fetch('/api/combinations', {
@@ -82,14 +123,20 @@ const App: React.FC = () => {
       }
 
       const result = await response.json();
+      
+      // Set initial result with text only
       setGeneratedResult({
-        image: result.image,
+        image: '',
         text: result.text,
+        userPhoto: result.userPhoto,
+        videoUrl: undefined,
       });
+      
+      // Start tracking the job
+      setCurrentJobId(result.jobId);
     } catch (err) {
       console.error(err);
       setError("Failed to create your music video. The AI might be resting. Please try again later.");
-    } finally {
       setIsLoading(false);
     }
   }, [selectedInstrument, userPhoto]);
@@ -157,9 +204,10 @@ const App: React.FC = () => {
               </button>
             </div>
             
-            {isLoading && <Loader />}
+            {jobProgress && <JobProgress progress={jobProgress} />}
+            {isLoading && !jobProgress && <Loader />}
             {error && <p className="text-center text-red-400 mt-4 bg-red-900/50 p-3 rounded-lg">{error}</p>}
-            {generatedResult && <ResultDisplay result={generatedResult} />}
+            {generatedResult && !jobProgress && <ResultDisplay result={generatedResult} />}
 
             {!generatedResult && !isLoading && (
               <>

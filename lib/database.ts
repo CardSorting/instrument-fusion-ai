@@ -19,6 +19,7 @@ export function initializeDatabase() {
       generated_text TEXT NOT NULL,
       generated_image TEXT NOT NULL,
       generated_video TEXT,
+      job_id TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -26,6 +27,13 @@ export function initializeDatabase() {
   // Add video column if it doesn't exist (migration)
   try {
     db.exec(`ALTER TABLE combinations ADD COLUMN generated_video TEXT`);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
+
+  // Add job_id column if it doesn't exist (migration)
+  try {
+    db.exec(`ALTER TABLE combinations ADD COLUMN job_id TEXT`);
   } catch (error) {
     // Column already exists, ignore error
   }
