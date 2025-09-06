@@ -395,15 +395,18 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
     await updateJobProgress(jobId, 'processing', 30, 'Generating thumbnail with FAL AI...');
     const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
 
+    await updateJobProgress(jobId, 'processing', 60, 'Applying smart cropping for 16:9 aspect ratio...');
+    const croppedThumbnailUrl = await convertTo16x9ForVeo3(thumbnailImageUrl);
+
     await updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
-    const thumbnailFileName = generateFileName('thumbnail', 'png');
-    const thumbnailB2Url = await downloadAndUploadToB2(thumbnailImageUrl, thumbnailFileName, 'image/png');
+    const thumbnailFileName = generateFileName('thumbnail', 'jpg');
+    const thumbnailB2Url = await downloadAndUploadToB2(croppedThumbnailUrl, thumbnailFileName, 'image/jpeg');
 
     await updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
     
     return {
       thumbnailUrl: thumbnailB2Url,
-      thumbnailImage: thumbnailImageUrl,
+      thumbnailImage: croppedThumbnailUrl,
     };
   } catch (error) {
     await updateJobProgress(jobId, 'failed', 0, `Thumbnail generation failed: ${error}`);
@@ -423,7 +426,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("FAL_KEY environment variable is not set.");
     }
 
-    await updateJobProgress(jobId, 'processing', 30, 'Resizing image for FAL AI...');
+    await updateJobProgress(jobId, 'processing', 30, 'Preparing image for video generation...');
     
     // Validate thumbnail URL
     if (!thumbnailUrl || typeof thumbnailUrl !== 'string') {
@@ -435,8 +438,8 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
     }
     
-    // Convert image to 16:9 aspect ratio for Veo 3
-    const resizedThumbnailUrl = await convertTo16x9ForVeo3(thumbnailUrl);
+    // Thumbnail is already cropped to 16:9, use it directly
+    const resizedThumbnailUrl = thumbnailUrl;
     
     await updateJobProgress(jobId, 'processing', 50, 'Generating video with FAL...');
     console.log(`Generating video with resized thumbnail URL: ${resizedThumbnailUrl}`);
