@@ -22,59 +22,6 @@ if (FAL_KEY) {
   process.exit(1);
 }
 
-// Test the new FAL model directly
-async function testFALModelDirectly() {
-  console.log('🧪 Testing FAL model directly: fal-ai/wan/v2.2-a14b/image-to-video');
-  
-  try {
-    // Test with a sample image URL
-    const testImageUrl = "https://storage.googleapis.com/falserverless/model_tests/wan/dragon-warrior.jpg";
-    
-    console.log('📤 Submitting direct FAL test request...');
-    
-    const result = await fal.subscribe("fal-ai/wan/v2.2-a14b/image-to-video", {
-      input: {
-        image_url: testImageUrl,
-        prompt: "The white dragon warrior stands still, eyes full of determination and strength. The camera slowly moves closer or circles around the warrior, highlighting the powerful presence and heroic spirit of the character.",
-        num_frames: 81,
-        frames_per_second: 16,
-        resolution: "720p",
-        aspect_ratio: "auto",
-        num_inference_steps: 27,
-        enable_safety_checker: true,
-        enable_prompt_expansion: false,
-        acceleration: "regular",
-        guidance_scale: 3.5,
-        guidance_scale_2: 3.5,
-        shift: 5,
-        interpolator_model: "film",
-        num_interpolated_frames: 1,
-        adjust_fps_for_interpolation: true,
-        video_quality: "high",
-        video_write_mode: "balanced"
-      },
-      logs: true,
-      onQueueUpdate: (update) => {
-        if (update.status === "IN_PROGRESS") {
-          update.logs.map((log) => log.message).forEach(console.log);
-        }
-      },
-    });
-
-    console.log('✅ FAL model direct test successful!');
-    console.log('📹 Generated video URL:', result.data.video.url);
-    console.log('🎯 Prompt used:', result.data.prompt);
-    console.log('🎲 Seed used:', result.data.seed);
-    
-    return true;
-  } catch (error) {
-    console.error('❌ FAL model direct test failed:', error.message);
-    if (error.body) {
-      console.error('Error details:', JSON.stringify(error.body, null, 2));
-    }
-    return false;
-  }
-}
 
 // Import using dynamic import for TypeScript modules
 async function importQueueService() {
@@ -102,17 +49,6 @@ async function importQueueService() {
 
 async function testVideoGeneration() {
   console.log('🎬 Starting video generation test...');
-  
-  // First, test the FAL model directly
-  console.log('\n=== STEP 1: Direct FAL Model Test ===');
-  const falTestSuccess = await testFALModelDirectly();
-  
-  if (!falTestSuccess) {
-    console.log('❌ Direct FAL test failed, aborting full workflow test');
-    process.exit(1);
-  }
-  
-  console.log('\n=== STEP 2: Full Workflow Test ===');
   
   // Debug: Show Redis URL (without password for security)
   const redisUrl = process.env.REDIS_URL;
