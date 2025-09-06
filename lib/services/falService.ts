@@ -45,10 +45,23 @@ export const generateMusicVideo = async (
   }
 };
 
+interface CanvasElement {
+  id: string;
+  type: 'userPhoto' | 'instrument';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  scale: number;
+  imageUrl: string;
+}
+
 // Generate music video thumbnail using FAL AI nano-banana edit
 export const generateMusicVideoThumbnail = async (
   instrument: Instrument,
-  userPhoto: string
+  userPhoto: string,
+  canvasData?: CanvasElement[]
 ): Promise<string> => {
   if (!FAL_KEY) {
     throw new Error("FAL_KEY environment variable is not set.");

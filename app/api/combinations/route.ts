@@ -35,7 +35,8 @@ const loadImageAsBase64 = (imagePath: string): string => {
 
 const generateMusicVideoThumbnailOnly = async (
   instrument: Instrument, 
-  userPhoto?: string
+  userPhoto?: string,
+  canvasData?: CanvasElement[]
 ): Promise<GeneratedResult> => {
   try {
     if (!userPhoto) {
@@ -44,7 +45,7 @@ const generateMusicVideoThumbnailOnly = async (
 
     // Generate the music video thumbnail using FAL AI
     console.log('Generating music video thumbnail...');
-    const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
+    const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto, canvasData);
 
     // Upload thumbnail to B2
     console.log('Uploading thumbnail to B2...');
@@ -82,12 +83,25 @@ export async function GET() {
   }
 }
 
+interface CanvasElement {
+  id: string;
+  type: 'userPhoto' | 'instrument';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  scale: number;
+  imageUrl: string;
+}
+
 // POST - Create new music video
 export async function POST(request: NextRequest) {
   try {
-    const { instrument, userPhoto } = await request.json() as {
+    const { instrument, userPhoto, canvasData } = await request.json() as {
       instrument: Instrument;
       userPhoto?: string;
+      canvasData?: CanvasElement[];
     };
 
     if (!instrument) {
@@ -105,7 +119,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate thumbnail and text immediately
-    const result = await generateMusicVideoThumbnailOnly(instrument, userPhoto);
+    const result = await generateMusicVideoThumbnailOnly(instrument, userPhoto, canvasData);
 
     // Save to database
     const stmt = db.prepare(`

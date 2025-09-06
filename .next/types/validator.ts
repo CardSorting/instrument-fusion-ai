@@ -77,6 +77,12 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   handler satisfies RouteHandlerConfig<"/api/jobs/[jobId]">
 }
 
+// Validate ../../app/api/jobs/route.ts
+{
+  const handler = {} as typeof import("../../app/api/jobs/route.js")
+  handler satisfies RouteHandlerConfig<"/api/jobs">
+}
+
 
 
 

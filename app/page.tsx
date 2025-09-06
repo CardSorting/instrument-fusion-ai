@@ -7,6 +7,18 @@ import Stepper from './components/Stepper';
 import HistoryDisplay from './components/HistoryDisplay';
 import { SparklesIcon } from './components/icons';
 
+interface CanvasElement {
+  id: string;
+  type: 'userPhoto' | 'instrument';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  scale: number;
+  imageUrl: string;
+}
+
 const App: React.FC = () => {
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument | null>(null);
   const [generatedResult, setGeneratedResult] = useState<GeneratedResult | null>(null);
@@ -17,6 +29,7 @@ const App: React.FC = () => {
   const [jobProgress, setJobProgress] = useState<any>(null);
   const [currentCombinationId, setCurrentCombinationId] = useState<number | null>(null);
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [canvasData, setCanvasData] = useState<CanvasElement[]>([]);
 
   // Load persisted state on component mount
   useEffect(() => {
@@ -169,6 +182,7 @@ const App: React.FC = () => {
     setJobProgress(null);
     setCurrentCombinationId(null);
     setCurrentStep(1);
+    setCanvasData([]);
     
     // Clear localStorage
     localStorage.removeItem('currentCombinationId');
@@ -177,16 +191,18 @@ const App: React.FC = () => {
     localStorage.removeItem('generatedResult');
   };
 
+  const handleCanvasUpdate = (newCanvasData: CanvasElement[]) => {
+    setCanvasData(newCanvasData);
+  };
+
   const handleStepChange = (step: number) => {
     setCurrentStep(step);
   };
 
   const handlePhotoSelect = (photo: string | null) => {
     setUserPhoto(photo);
-    // Auto-advance to next step if we're on step 2 and photo is uploaded
-    if (currentStep === 2 && photo) {
-      setCurrentStep(3);
-    }
+    // Don't auto-advance - let user arrange canvas first
+    // User will manually proceed to next step after canvas arrangement
   };
 
   const handleRandomize = () => {
@@ -231,6 +247,7 @@ const App: React.FC = () => {
         body: JSON.stringify({
           instrument: selectedInstrument,
           userPhoto: userPhoto,
+          canvasData: canvasData,
         }),
       });
 
@@ -352,6 +369,8 @@ const App: React.FC = () => {
             canGenerateVideo={Boolean(canGenerateVideo)}
             isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
             onRandomizeInstrument={handleRandomize}
+            canvasData={canvasData}
+            onCanvasUpdate={handleCanvasUpdate}
           />
         </main>
 

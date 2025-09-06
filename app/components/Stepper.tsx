@@ -9,6 +9,18 @@ import JobProgress from './JobProgress';
 import Loader from './Loader';
 import { SparklesIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ShuffleIcon } from './icons';
 
+interface CanvasElement {
+  id: string;
+  type: 'userPhoto' | 'instrument';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  scale: number;
+  imageUrl: string;
+}
+
 interface StepperProps {
   currentStep: number;
   onStepChange: (step: number) => void;
@@ -26,6 +38,8 @@ interface StepperProps {
   canGenerateVideo: boolean;
   isGeneratingVideo: boolean;
   onRandomizeInstrument?: () => void;
+  canvasData?: CanvasElement[];
+  onCanvasUpdate?: (canvasData: CanvasElement[]) => void;
 }
 
 const Stepper: React.FC<StepperProps> = ({
@@ -45,6 +59,8 @@ const Stepper: React.FC<StepperProps> = ({
   canGenerateVideo,
   isGeneratingVideo,
   onRandomizeInstrument,
+  canvasData,
+  onCanvasUpdate,
 }) => {
   const steps = [
     {
@@ -55,9 +71,9 @@ const Stepper: React.FC<StepperProps> = ({
     },
     {
       id: 2,
-      title: "Upload Photo",
+      title: "Upload & Arrange",
       icon: "📸",
-      description: "Add your photo"
+      description: "Upload photo & arrange canvas"
     },
     {
       id: 3,
@@ -165,20 +181,46 @@ const Stepper: React.FC<StepperProps> = ({
           <div className="space-y-8">
             <div className="text-center">
               <h2 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-300 text-transparent bg-clip-text mb-4">
-                📸 Upload Your Photo
+                📸 Upload & Arrange Your Canvas
               </h2>
               <p className="text-slate-300 text-lg mb-2">
-                Add a photo of yourself to be featured as the musician
+                Upload your photo and arrange it with your instrument on the 16:9 canvas
               </p>
               <p className="text-slate-400 text-sm">
-                This will be used to create your personalized music video
+                Position your elements exactly how you want them in your music video thumbnail
               </p>
             </div>
             
             <PhotoUpload 
               onPhotoSelect={onPhotoSelect}
               selectedPhoto={userPhoto}
+              selectedInstrument={selectedInstrument}
+              onCanvasUpdate={onCanvasUpdate}
             />
+            
+            {/* Continue button when photo is uploaded */}
+            {userPhoto && (
+              <div className="mt-8 text-center">
+                <div className="bg-gradient-to-r from-teal-500/10 to-purple-500/10 rounded-xl p-4 border border-teal-500/20 mb-6">
+                  <p className="text-slate-300 text-sm mb-4">
+                    ✨ <strong>Canvas Ready!</strong> Your photo is displayed as the full 16:9 canvas background. 
+                    You can continue to generate your thumbnail or upload a different photo.
+                  </p>
+                </div>
+                <button
+                  onClick={handleNext}
+                  disabled={!canGoNext()}
+                  className={`px-8 py-3 text-lg font-bold rounded-xl transition-all duration-300 ease-in-out flex items-center gap-3 mx-auto ${
+                    canGoNext()
+                      ? 'bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-400 hover:to-teal-500 text-white shadow-xl hover:shadow-teal-500/30 transform hover:scale-105'
+                      : 'bg-slate-600/50 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>Continue to Generate Thumbnail</span>
+                  <ArrowRightIcon className="w-5 h-5" />
+                </button>
+              </div>
+            )}
           </div>
         );
 
@@ -390,8 +432,8 @@ const Stepper: React.FC<StepperProps> = ({
           <div className="bg-gradient-to-r from-teal-500/10 to-purple-500/10 rounded-xl p-4 border border-teal-500/20">
             <p className="text-slate-300 font-medium">
               {currentStep === 1 && "Choose an instrument to see yourself playing in your music video"}
-              {currentStep === 2 && "Upload a photo of yourself to be featured as the musician"}
-              {currentStep === 3 && "AI will create a preview image combining your photo with the selected instrument"}
+              {currentStep === 2 && "Upload your photo and arrange it with your instrument on the 16:9 canvas"}
+              {currentStep === 3 && "AI will create a preview image using your canvas arrangement"}
               {currentStep === 4 && "Transform your thumbnail into a dynamic music video with AI animation"}
               {currentStep === 5 && "Your personalized music video is ready to watch and share!"}
             </p>
