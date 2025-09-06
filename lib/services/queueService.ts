@@ -295,7 +295,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       input: {
         prompt: `Bring this image to life with subtle animation.`,
         image_url: resizedThumbnailUrl,
-        aspect_ratio: "16:9",
+        aspect_ratio: "auto",
         resolution: "720p",
         num_frames: 81,
         frames_per_second: 16,
