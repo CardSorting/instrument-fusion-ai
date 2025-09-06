@@ -124,7 +124,7 @@ const generateMusicVideoThumbnailOnly = async (
     // Upload thumbnail to B2
     console.log('Uploading thumbnail to B2...');
     const thumbnailFileName = generateFileName('thumbnail', 'png');
-    const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImageUrl, thumbnailFileName);
+    const thumbnailB2Url = await downloadAndUploadToB2(thumbnailImageUrl, thumbnailFileName, 'image/png');
 
     return {
       image: thumbnailB2Url,

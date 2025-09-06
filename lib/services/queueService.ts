@@ -81,7 +81,7 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
 
     updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
     const thumbnailFileName = generateFileName('thumbnail', 'png');
-    const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImageUrl, thumbnailFileName);
+    const thumbnailB2Url = await downloadAndUploadToB2(thumbnailImageUrl, thumbnailFileName, 'image/png');
 
     updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
     
