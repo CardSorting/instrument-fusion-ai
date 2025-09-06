@@ -55,6 +55,10 @@ export const generateMusicVideoThumbnail = async (
   }
 
   try {
+    // For server-side, we'll use a different approach
+    // Since we can't use File constructor in Node.js, let's try using the base64 data directly
+    // or use a different FAL model that accepts base64
+
     // Create the prompt for image editing
     const prompt = `Create an exciting music video thumbnail featuring the person from the user photo playing a ${instrument.name}. 
                    The scene should be dynamic and energetic, like a professional music video.
@@ -68,7 +72,7 @@ export const generateMusicVideoThumbnail = async (
     const result = await fal.subscribe("fal-ai/nano-banana/edit", {
       input: {
         prompt: prompt,
-        image_urls: [userPhoto], // Use the user photo as the base image
+        image_urls: [userPhoto], // Use the user photo URL
         num_images: 1,
         output_format: "png"
       },
