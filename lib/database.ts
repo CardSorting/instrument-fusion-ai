@@ -1,0 +1,50 @@
+import Database from 'better-sqlite3';
+import path from 'path';
+
+const dbPath = path.join(process.cwd(), 'db', 'instrument-fusion.db');
+const db = new Database(dbPath);
+
+// Create tables if they don't exist
+export function initializeDatabase() {
+  // Table for storing generated instrument combinations
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS combinations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      instrument1_name TEXT NOT NULL,
+      instrument1_emoji TEXT NOT NULL,
+      instrument1_category TEXT NOT NULL,
+      instrument2_name TEXT NOT NULL,
+      instrument2_emoji TEXT NOT NULL,
+      instrument2_category TEXT NOT NULL,
+      generated_text TEXT NOT NULL,
+      generated_image TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table for user preferences (for future features)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS preferences (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      key TEXT UNIQUE NOT NULL,
+      value TEXT NOT NULL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // Table for usage statistics
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS usage_stats (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      instrument_name TEXT NOT NULL,
+      usage_count INTEGER DEFAULT 1,
+      last_used_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(instrument_name)
+    )
+  `);
+}
+
+// Initialize database on import
+initializeDatabase();
+
+export default db;
