@@ -293,7 +293,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
     
     const result = await fal.subscribe("fal-ai/wan/v2.2-a14b/image-to-video", {
       input: {
-        prompt: `Bring this musician to life in a dynamic performance video. Show them playing their instrument with energy and passion.`,
+        prompt: `Bring this image to life with subtle animation.`,
         image_url: resizedThumbnailUrl,
         aspect_ratio: "16:9",
         resolution: "720p",
@@ -303,8 +303,8 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
         enable_safety_checker: true,
         enable_prompt_expansion: false,
         acceleration: "regular",
-        guidance_scale: 3.5,
-        guidance_scale_2: 3.5,
+        guidance_scale: 1.0,
+        guidance_scale_2: 1.0,
         shift: 5,
         interpolator_model: "film",
         num_interpolated_frames: 1,
