@@ -55,9 +55,13 @@ export const generateMusicVideoThumbnail = async (
   }
 
   try {
-    // For server-side, we'll use a different approach
-    // Since we can't use File constructor in Node.js, let's try using the base64 data directly
-    // or use a different FAL model that accepts base64
+    // Validate input
+    if (!userPhoto) {
+      throw new Error("User photo is required for thumbnail generation");
+    }
+
+    console.log("Generating thumbnail with FAL AI nano-banana/edit model");
+    console.log("User photo length:", userPhoto.length);
 
     // Create the prompt for image editing
     const prompt = `Create an exciting music video thumbnail featuring the person from the user photo playing a ${instrument.name}. 
@@ -69,10 +73,13 @@ export const generateMusicVideoThumbnail = async (
                    Make it look like a thumbnail for a viral music video on social media.
                    High quality, photorealistic, and visually stunning.`;
 
+    // Convert base64 data to proper data URI format for FAL AI
+    const imageDataUri = `data:image/png;base64,${userPhoto}`;
+    
     const result = await fal.subscribe("fal-ai/nano-banana/edit", {
       input: {
         prompt: prompt,
-        image_urls: [userPhoto], // Use the user photo URL
+        image_urls: [imageDataUri], // Use the properly formatted data URI
         num_images: 1,
         output_format: "png"
       },
@@ -92,6 +99,12 @@ export const generateMusicVideoThumbnail = async (
     return imageUrl;
   } catch (error) {
     console.error('Error in generateMusicVideoThumbnail:', error);
+    
+    // Log more detailed error information for debugging
+    if (error && typeof error === 'object' && 'body' in error) {
+      console.error('FAL AI Error Details:', JSON.stringify(error.body, null, 2));
+    }
+    
     throw error;
   }
 };
