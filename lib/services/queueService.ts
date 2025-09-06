@@ -8,8 +8,8 @@ import { generateMusicVideoThumbnail, generateMusicVideoDescription } from './fa
 import db from '../database';
 import type { Instrument } from '../types';
 
-// Redis connection
-const redis = new IORedis(process.env.REDIS_URL || 'redis://:MyStrongPassword123!@108.175.14.173:6379', {
+// Redis connection (internal)
+const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', {
   maxRetriesPerRequest: null,
   enableReadyCheck: false,
 });
