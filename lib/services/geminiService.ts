@@ -19,7 +19,7 @@ export const combineInstruments = async (
   userPhoto?: string
 ): Promise<GeneratedResult> => {
   try {
-    const response = await fetch('/api/combine-images', {
+    const response = await fetch('/api/combinations', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -33,11 +33,16 @@ export const combineInstruments = async (
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to combine images');
+      throw new Error(errorData.error || 'Failed to combine instruments');
     }
 
     const result = await response.json();
-    return result;
+    // Extract just the generated result data, excluding the database ID and instrument objects
+    return {
+      image: result.image,
+      text: result.text,
+      userPhoto: result.userPhoto,
+    };
   } catch (error) {
     console.error('Error in combineInstruments:', error);
     throw error;
