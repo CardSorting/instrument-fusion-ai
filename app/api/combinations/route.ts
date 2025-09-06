@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fal } from "@fal-ai/client";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import db from '@/lib/database';
@@ -8,13 +7,7 @@ import { startMusicVideoWorkflow } from '@/lib/services/queueService';
 import { generateMusicVideoThumbnail } from '@/lib/services/falService';
 import type { Instrument, SavedCombination, GeneratedResult } from '@/lib/types';
 
-// Configure FAL
-const FAL_KEY = process.env.FAL_KEY;
-if (FAL_KEY) {
-  fal.config({
-    credentials: FAL_KEY,
-  });
-}
+// FAL configuration is now handled in queueService.ts
 
 // Helper function to load and convert image to base64
 const loadImageAsBase64 = (imagePath: string): string => {
@@ -38,71 +31,7 @@ const loadImageAsBase64 = (imagePath: string): string => {
   }
 };
 
-// This function is now imported from falService.ts
-
-// Generate video from image using FAL
-const generateVideo = async (
-  imageUrl: string,
-  description: string
-): Promise<string> => {
-  if (!FAL_KEY) {
-    throw new Error("FAL_KEY environment variable is not set.");
-  }
-
-  const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
-    input: {
-      prompt: `A short, animated music video of a musician playing an instrument. The scene is vibrant and energetic, capturing the essence of live performance. ${description}`,
-      image_url: imageUrl,
-      aspect_ratio: "16:9",
-      resolution: "720p",
-      duration: "5",
-      camera_movement: "zoom_in",
-    },
-    logs: true,
-    onQueueUpdate: (update) => {
-      if (update.status === "IN_PROGRESS") {
-        update.logs.forEach((log) => console.log(log.message));
-      }
-    },
-  });
-
-  const videoUrl = result?.data?.video?.url;
-  if (!videoUrl) {
-    throw new Error("Failed to generate video. The API did not return a video URL.");
-  }
-
-  return videoUrl;
-};
-
-// Add sound effects to video using FAL
-const generateSoundEffect = async (videoUrl: string, description: string): Promise<string> => {
-  if (!FAL_KEY) {
-    throw new Error("FAL_KEY environment variable is not set.");
-  }
-
-  const soundPrompt = `Musical performance sound effects for a ${description}. Include instrument sounds, ambient music, and performance atmosphere.`;
-
-  const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
-    input: {
-      video_url: videoUrl,
-      original_sound_switch: false, // Replace original audio
-      prompt: soundPrompt,
-    },
-    logs: true,
-    onQueueUpdate: (update) => {
-      if (update.status === "IN_PROGRESS") {
-        update.logs.forEach((log) => console.log(log.message));
-      }
-    },
-  });
-
-  const videoWithSound = result?.data?.video?.url;
-  if (!videoWithSound) {
-    throw new Error("Failed to generate sound effect. The API did not return a video URL.");
-  }
-
-  return videoWithSound;
-};
+// All FAL API calls are now handled through Redis queues in queueService.ts
 
 const generateMusicVideoThumbnailOnly = async (
   instrument: Instrument, 

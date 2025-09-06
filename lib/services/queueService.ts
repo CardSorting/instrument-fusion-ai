@@ -14,6 +14,14 @@ const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', {
   enableReadyCheck: false,
 });
 
+// Configure FAL
+const FAL_KEY = process.env.FAL_KEY;
+if (FAL_KEY) {
+  fal.config({
+    credentials: FAL_KEY,
+  });
+}
+
 // Job types
 export interface GenerateThumbnailJob {
   instrument: Instrument;
