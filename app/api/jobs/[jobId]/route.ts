@@ -12,7 +12,7 @@ export async function GET(
       return NextResponse.json({ error: 'Job ID is required' }, { status: 400 });
     }
 
-    const progress = getJobProgress(jobId);
+    const progress = await getJobProgress(jobId);
     
     if (!progress) {
       return NextResponse.json({ error: 'Job not found' }, { status: 404 });

@@ -102,6 +102,11 @@ const App: React.FC = () => {
     setSelectedInstrument(randomInstrument);
     setGeneratedResult(null);
     setError(null);
+    
+    // Auto-advance to next step if we're on step 1
+    if (currentStep === 1) {
+      setCurrentStep(2);
+    }
   };
 
   const handleGenerateThumbnail = useCallback(async () => {
@@ -249,6 +254,7 @@ const App: React.FC = () => {
             canGenerateThumbnail={Boolean(canGenerateThumbnail)}
             canGenerateVideo={Boolean(canGenerateVideo)}
             isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
+            onRandomizeInstrument={handleRandomize}
           />
         </main>
 

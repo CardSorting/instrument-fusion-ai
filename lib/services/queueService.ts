@@ -8,10 +8,29 @@ import { generateMusicVideoThumbnail } from './falService';
 import db from '../database';
 import type { Instrument } from '../types';
 
-// Redis connection (internal)
-const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', {
-  maxRetriesPerRequest: null,
-  enableReadyCheck: false,
+// Redis connection (internal) - with authentication support
+const redisConfig: any = {
+  maxRetriesPerRequest: null, // Required by BullMQ
+  enableReadyCheck: true,
+  lazyConnect: true,
+  connectTimeout: 10000,
+  commandTimeout: 5000,
+};
+
+// The REDIS_URL already includes authentication, so we don't need to add password separately
+const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', redisConfig);
+
+// Redis connection error handling
+redis.on('error', (error) => {
+  console.error('Redis connection error:', error);
+});
+
+redis.on('connect', () => {
+  console.log('Redis connected successfully');
+});
+
+redis.on('ready', () => {
+  console.log('Redis ready for operations');
 });
 
 // Configure FAL
@@ -50,8 +69,23 @@ export interface JobProgress {
   error?: string;
 }
 
-// Job progress tracking
-const jobProgress = new Map<string, JobProgress>();
+// Job progress tracking - using Redis for persistence with fallback to in-memory
+const JOB_PROGRESS_KEY_PREFIX = 'job_progress:';
+const jobProgressFallback = new Map<string, JobProgress>(); // Fallback for when Redis is unavailable
+
+// Helper function to get Redis key for job progress
+const getJobProgressKey = (jobId: string): string => `${JOB_PROGRESS_KEY_PREFIX}${jobId}`;
+
+// Check if Redis is available
+const isRedisAvailable = async (): Promise<boolean> => {
+  try {
+    await redis.ping();
+    return true;
+  } catch (error) {
+    console.warn('Redis not available, using fallback storage:', error);
+    return false;
+  }
+};
 
 // Queues
 export const thumbnailQueue = new Queue('thumbnail-generation', { connection: redis });
@@ -81,23 +115,23 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
   const { instrument, userPhoto, jobId } = job.data;
   
   try {
-    updateJobProgress(jobId, 'processing', 10, 'Starting thumbnail generation...');
+    await updateJobProgress(jobId, 'processing', 10, 'Starting thumbnail generation...');
     
-    updateJobProgress(jobId, 'processing', 30, 'Generating thumbnail with FAL AI...');
+    await updateJobProgress(jobId, 'processing', 30, 'Generating thumbnail with FAL AI...');
     const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
 
-    updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
+    await updateJobProgress(jobId, 'processing', 80, 'Uploading thumbnail to storage...');
     const thumbnailFileName = generateFileName('thumbnail', 'png');
     const thumbnailB2Url = await downloadAndUploadToB2(thumbnailImageUrl, thumbnailFileName, 'image/png');
 
-    updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
+    await updateJobProgress(jobId, 'completed', 100, 'Thumbnail generation complete!');
     
     return {
       thumbnailUrl: thumbnailB2Url,
       thumbnailImage: thumbnailImageUrl,
     };
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Thumbnail generation failed: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Thumbnail generation failed: ${error}`);
     throw error;
   }
 }, { connection: redis });
@@ -107,14 +141,14 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
   const { combinationId, thumbnailUrl, jobId } = job.data;
   
   try {
-    updateJobProgress(jobId, 'processing', 10, 'Starting video generation...');
+    await updateJobProgress(jobId, 'processing', 10, 'Starting video generation...');
     
     const FAL_KEY = process.env.FAL_KEY;
     if (!FAL_KEY) {
       throw new Error("FAL_KEY environment variable is not set.");
     }
 
-    updateJobProgress(jobId, 'processing', 30, 'Generating video with FAL...');
+    await updateJobProgress(jobId, 'processing', 30, 'Generating video with FAL...');
     const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
       input: {
         prompt: `Bring this musician to life in a dynamic performance video.`,
@@ -137,11 +171,11 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Failed to generate video. The API did not return a video URL.");
     }
 
-    updateJobProgress(jobId, 'completed', 100, 'Video generation complete!');
+    await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!');
     
     return { videoUrl };
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Video generation failed: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Video generation failed: ${error}`);
     throw error;
   }
 }, { connection: redis });
@@ -151,14 +185,14 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
   const { combinationId, videoUrl, jobId } = job.data;
   
   try {
-    updateJobProgress(jobId, 'processing', 10, 'Starting sound effect generation...');
+    await updateJobProgress(jobId, 'processing', 10, 'Starting sound effect generation...');
     
     const FAL_KEY = process.env.FAL_KEY;
     if (!FAL_KEY) {
       throw new Error("FAL_KEY environment variable is not set.");
     }
 
-    updateJobProgress(jobId, 'processing', 30, 'Adding sound effects with FAL...');
+    await updateJobProgress(jobId, 'processing', 30, 'Adding sound effects with FAL...');
     const soundPrompt = `Add authentic musical sounds that match this performance. Include the instrument being played, ambient performance sounds, and the energy of a live show.`;
 
     const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
@@ -180,15 +214,15 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
       throw new Error("Failed to generate sound effect. The API did not return a video URL.");
     }
 
-    updateJobProgress(jobId, 'processing', 80, 'Uploading final video to storage...');
+    await updateJobProgress(jobId, 'processing', 80, 'Uploading final video to storage...');
     const videoFileName = generateFileName('video', 'mp4');
     const finalVideoUrl = await downloadAndUploadToB2(videoWithSound, videoFileName, 'video/mp4');
 
-    updateJobProgress(jobId, 'completed', 100, 'Sound effects added successfully!');
+    await updateJobProgress(jobId, 'completed', 100, 'Sound effects added successfully!');
     
     return { finalVideoUrl };
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Sound generation failed: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Sound generation failed: ${error}`);
     throw error;
   }
 }, { connection: redis });
@@ -206,7 +240,7 @@ videoWorker.on('completed', async (job, result) => {
       jobId,
     });
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Failed to start sound generation: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Failed to start sound generation: ${error}`);
   }
 });
 
@@ -218,29 +252,70 @@ soundWorker.on('completed', async (job, result) => {
       videoUrl: result.finalVideoUrl,
     };
     
-    updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
+    await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
     
     // Update database with final results
     await handleVideoCompletion(combinationId, finalResult);
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Failed to complete video generation: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Failed to complete video generation: ${error}`);
   }
 });
 
 // Job progress management
-export const updateJobProgress = (jobId: string, status: JobProgress['status'], progress: number, message: string, result?: any, error?: string) => {
-  jobProgress.set(jobId, {
+export const updateJobProgress = async (jobId: string, status: JobProgress['status'], progress: number, message: string, result?: any, error?: string) => {
+  const jobProgressData: JobProgress = {
     jobId,
     status,
     progress,
     message,
     result,
     error,
-  });
+  };
+  
+  try {
+    if (await isRedisAvailable()) {
+      const key = getJobProgressKey(jobId);
+      await redis.setex(key, 3600, JSON.stringify(jobProgressData)); // Expire after 1 hour
+      console.log(`Updated job progress for ${jobId}: ${status} - ${message}`);
+    } else {
+      // Fallback to in-memory storage
+      jobProgressFallback.set(jobId, jobProgressData);
+      console.log(`Updated job progress (fallback) for ${jobId}: ${status} - ${message}`);
+    }
+  } catch (error) {
+    // Fallback to in-memory storage on error
+    jobProgressFallback.set(jobId, jobProgressData);
+    console.error(`Failed to update job progress for ${jobId}, using fallback:`, error);
+  }
 };
 
-export const getJobProgress = (jobId: string): JobProgress | undefined => {
-  return jobProgress.get(jobId);
+export const getJobProgress = async (jobId: string): Promise<JobProgress | undefined> => {
+  try {
+    if (await isRedisAvailable()) {
+      const key = getJobProgressKey(jobId);
+      const data = await redis.get(key);
+      
+      if (!data) {
+        console.log(`No job progress found for ${jobId}`);
+        return undefined;
+      }
+      
+      return JSON.parse(data) as JobProgress;
+    } else {
+      // Fallback to in-memory storage
+      const progress = jobProgressFallback.get(jobId);
+      if (!progress) {
+        console.log(`No job progress found (fallback) for ${jobId}`);
+        return undefined;
+      }
+      return progress;
+    }
+  } catch (error) {
+    // Fallback to in-memory storage on error
+    const progress = jobProgressFallback.get(jobId);
+    console.error(`Failed to get job progress for ${jobId}, using fallback:`, error);
+    return progress;
+  }
 };
 
 // Job completion handler
@@ -281,7 +356,7 @@ const handleVideoCompletion = async (combinationId: number, result: any) => {
 export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto: string): Promise<string> => {
   const jobId = `music-video-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
   
-  updateJobProgress(jobId, 'pending', 0, 'Starting music video generation workflow...');
+  await updateJobProgress(jobId, 'pending', 0, 'Starting music video generation workflow...');
   
   try {
     // Step 1: Generate thumbnail
@@ -293,7 +368,7 @@ export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto:
     
     return jobId;
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Workflow failed: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Workflow failed: ${error}`);
     throw error;
   }
 };
@@ -302,7 +377,7 @@ export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto:
 export const startVideoGenerationWorkflow = async (combinationId: number, imageUrl: string): Promise<string> => {
   const jobId = `video-generation-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
   
-  updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
+  await updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
   
   try {
     // Step 1: Generate video
@@ -314,7 +389,7 @@ export const startVideoGenerationWorkflow = async (combinationId: number, imageU
     
     return jobId;
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Video generation workflow failed: ${error}`);
+    await updateJobProgress(jobId, 'failed', 0, `Video generation workflow failed: ${error}`);
     throw error;
   }
 };
