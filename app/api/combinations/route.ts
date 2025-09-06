@@ -27,10 +27,10 @@ const loadImageAsBase64 = (imagePath: string): string => {
   }
 };
 
-// Step 1: Fuse the two instruments without any user
-const fuseInstruments = async (
-  instrument1: Instrument, 
-  instrument2: Instrument
+// Generate a music video thumbnail of user playing an instrument
+const generateMusicVideoThumbnail = async (
+  instrument: Instrument,
+  userPhoto: string
 ): Promise<string> => {
   const API_KEY = process.env.API_KEY;
   if (!API_KEY) {
@@ -40,96 +40,35 @@ const fuseInstruments = async (
   const ai = new GoogleGenAI({ apiKey: API_KEY });
 
   try {
-    // Check if instruments have image URLs
-    if (!instrument1.imageUrl || !instrument2.imageUrl) {
-      throw new Error('One or both instruments are missing image URLs');
+    // Check if instrument has image URL
+    if (!instrument.imageUrl) {
+      throw new Error('Instrument is missing image URL');
     }
 
-    // Load the instrument images
-    const instrument1Base64 = loadImageAsBase64(instrument1.imageUrl);
-    const instrument2Base64 = loadImageAsBase64(instrument2.imageUrl);
-
-    // Create the image generation prompt focused only on instrument fusion
-    const fusionPrompt = [
-      { 
-        text: `Create a fantastical hybrid musical instrument by seamlessly combining these two instruments: ${instrument1.name} and ${instrument2.name}. 
-               The result should be a perfect fusion that maintains the essential characteristics of both instruments while creating something entirely new and magical. 
-               Make it look like a real, playable instrument that a musician would be excited to perform with. 
-               Focus ONLY on the instrument itself - no people, no musicians, just the pure instrument.
-               The image should be high-quality, photorealistic, and showcase the instrument against a clean, neutral studio background.
-               The instrument should be the main focus and clearly visible from multiple angles showing its unique hybrid design.` 
-      },
-      {
-        inlineData: {
-          mimeType: "image/png",
-          data: instrument1Base64,
-        },
-      },
-      {
-        inlineData: {
-          mimeType: "image/png", 
-          data: instrument2Base64,
-        },
-      }
-    ];
-
-    const imageResponse = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image-preview',
-      contents: fusionPrompt,
-    });
-
-    const imagePart = imageResponse.candidates?.[0]?.content?.parts?.find(part => part.inlineData);
-
-    if (!imagePart?.inlineData?.data) {
-      throw new Error("API did not return a valid fused instrument image.");
-    }
-    
-    return `data:image/png;base64,${imagePart.inlineData.data}`;
-  } catch (error) {
-    console.error('Error in fuseInstruments:', error);
-    throw error;
-  }
-};
-
-// Step 2: Add user to the fused instrument
-const addUserToInstrument = async (
-  fusedInstrumentImage: string,
-  userPhoto: string,
-  instrument1: Instrument,
-  instrument2: Instrument
-): Promise<string> => {
-  const API_KEY = process.env.API_KEY;
-  if (!API_KEY) {
-    throw new Error("API_KEY environment variable is not set.");
-  }
-
-  const ai = new GoogleGenAI({ apiKey: API_KEY });
-
-  try {
-    // Extract base64 data from the fused instrument image
-    const fusedInstrumentBase64 = fusedInstrumentImage.includes('data:') 
-      ? fusedInstrumentImage.split(',')[1] 
-      : fusedInstrumentImage;
+    // Load the instrument image
+    const instrumentBase64 = loadImageAsBase64(instrument.imageUrl);
 
     // Extract base64 data from user photo
     const userPhotoBase64 = userPhoto.includes('data:') 
       ? userPhoto.split(',')[1] 
       : userPhoto;
 
-    // Create the image generation prompt to add user to the fused instrument
-    const userIntegrationPrompt = [
+    // Create the image generation prompt for music video thumbnail
+    const musicVideoPrompt = [
       { 
-        text: `Take this fused musical instrument (a hybrid of ${instrument1.name} and ${instrument2.name}) and add the person from the user photo as the musician playing it. 
-               The person should be joyfully and expressively playing this unique instrument in a dynamic pose that shows their excitement.
-               Maintain the exact appearance and design of the fused instrument - do not change the instrument itself.
-               The person should be seamlessly integrated into the scene, looking natural and authentic.
-               The scene should be dynamic and engaging, with the musician in an expressive pose that shows their excitement about this unique creation.
-               The image should be high-quality, photorealistic, and showcase both the instrument and the musician against a clean, neutral studio background.` 
+        text: `Create an exciting music video thumbnail featuring the person from the user photo playing a ${instrument.name}. 
+               The scene should be dynamic and energetic, like a professional music video.
+               The person should be in an expressive, engaging pose while playing the instrument.
+               Use dramatic lighting, vibrant colors, and a concert-like atmosphere.
+               The background should be visually striking - think concert stage, studio with neon lights, or outdoor performance venue.
+               The image should capture the energy and passion of live music performance.
+               Make it look like a thumbnail for a viral music video on social media.
+               High quality, photorealistic, and visually stunning.` 
       },
       {
         inlineData: {
           mimeType: "image/png",
-          data: fusedInstrumentBase64,
+          data: instrumentBase64,
         },
       },
       {
@@ -142,25 +81,24 @@ const addUserToInstrument = async (
 
     const imageResponse = await ai.models.generateContent({
       model: 'gemini-2.5-flash-image-preview',
-      contents: userIntegrationPrompt,
+      contents: musicVideoPrompt,
     });
 
     const imagePart = imageResponse.candidates?.[0]?.content?.parts?.find(part => part.inlineData);
 
     if (!imagePart?.inlineData?.data) {
-      throw new Error("API did not return a valid image with user integration.");
+      throw new Error("API did not return a valid music video thumbnail.");
     }
     
     return `data:image/png;base64,${imagePart.inlineData.data}`;
   } catch (error) {
-    console.error('Error in addUserToInstrument:', error);
+    console.error('Error in generateMusicVideoThumbnail:', error);
     throw error;
   }
 };
 
-const combineInstruments = async (
-  instrument1: Instrument, 
-  instrument2: Instrument, 
+const generateMusicVideo = async (
+  instrument: Instrument, 
   userPhoto?: string
 ): Promise<GeneratedResult> => {
   const API_KEY = process.env.API_KEY;
@@ -170,50 +108,21 @@ const combineInstruments = async (
 
   const ai = new GoogleGenAI({ apiKey: API_KEY });
 
-  // Prompt for the text generation model
-  const textPrompt = `You are a creative luthier and musical inventor. You have just created a new instrument by combining a ${instrument1.name} and a ${instrument2.name}. Invent a creative name for this new instrument. Then, write a short, imaginative description of what it sounds like and what makes it unique. The name should be the first line of your response, formatted as: **Name:** [Invented Name]`;
+  // Prompt for the text generation model - music video description
+  const textPrompt = `You are a music video director and creative writer. Create an exciting concept for a music video featuring someone playing a ${instrument.name}. 
+                      Write a compelling description of the music video concept, including the style, mood, and visual elements. 
+                      Make it sound like a viral music video that would get millions of views on social media.
+                      The description should be engaging and capture the energy of the performance.
+                      Format the response as: **Video Title:** [Creative Title] followed by the description.`;
 
   try {
-    // Step 1: Fuse the instruments first
-    console.log('Step 1: Fusing instruments...');
-    const fusedInstrumentImage = await fuseInstruments(instrument1, instrument2);
-    
-    let finalImage = fusedInstrumentImage;
-    
-    // Step 2: Add user if provided
-    if (userPhoto) {
-      console.log('Step 2: Adding user to fused instrument...');
-      finalImage = await addUserToInstrument(fusedInstrumentImage, userPhoto, instrument1, instrument2);
-    } else {
-      // If no user photo, add a generic musician to the fused instrument
-      console.log('Step 2: Adding generic musician to fused instrument...');
-      const genericMusicianPrompt = `Take this fused musical instrument (a hybrid of ${instrument1.name} and ${instrument2.name}) and add a musician joyfully playing it. 
-                                     The musician should be in a dynamic, expressive pose that shows their excitement about this unique creation.
-                                     Maintain the exact appearance and design of the fused instrument - do not change the instrument itself.
-                                     The scene should be engaging and showcase both the instrument and the musician against a clean, neutral studio background.`;
-      
-      const fusedInstrumentBase64 = fusedInstrumentImage.includes('data:') 
-        ? fusedInstrumentImage.split(',')[1] 
-        : fusedInstrumentImage;
-
-      const genericMusicianResponse = await ai.models.generateContent({
-        model: 'gemini-2.5-flash-image-preview',
-        contents: [
-          { text: genericMusicianPrompt },
-          {
-            inlineData: {
-              mimeType: "image/png",
-              data: fusedInstrumentBase64,
-            },
-          }
-        ],
-      });
-
-      const imagePart = genericMusicianResponse.candidates?.[0]?.content?.parts?.find(part => part.inlineData);
-      if (imagePart?.inlineData?.data) {
-        finalImage = `data:image/png;base64,${imagePart.inlineData.data}`;
-      }
+    if (!userPhoto) {
+      throw new Error('User photo is required for music video generation');
     }
+
+    // Generate the music video thumbnail
+    console.log('Generating music video thumbnail...');
+    const thumbnailImage = await generateMusicVideoThumbnail(instrument, userPhoto);
 
     // Generate the text description
     const textResponse = await ai.models.generateContent({
@@ -228,21 +137,22 @@ const combineInstruments = async (
     }
 
     return {
-      image: finalImage,
+      image: thumbnailImage,
       text: generatedText,
       userPhoto,
     };
   } catch (error) {
-    console.error('Error in combineInstruments:', error);
+    console.error('Error in generateMusicVideo:', error);
     // Fallback to text-only generation if image loading fails
     console.log('Falling back to text-only generation...');
     
-    const fallbackImagePrompt = `Create a fantastical hybrid musical instrument by combining these two instruments: ${instrument1.name} and ${instrument2.name}. 
-             The result should be a seamless fusion that maintains the essential characteristics of both instruments while creating something entirely new and magical. 
-             Make it look like a real, playable instrument that a musician would be excited to perform with. 
-             ${userPhoto ? 'Include the person from the uploaded photo as the musician playing this new instrument.' : 'Include a musician joyfully playing this new instrument.'}
-             The scene should be dynamic and engaging, with the musician in an expressive pose that shows their excitement about this unique creation.
-             The image should be high-quality, photorealistic, and showcase the instrument against a clean, neutral studio background to emphasize the performance.`;
+    const fallbackImagePrompt = `Create an exciting music video thumbnail featuring a musician playing a ${instrument.name}. 
+             The scene should be dynamic and energetic, like a professional music video.
+             Use dramatic lighting, vibrant colors, and a concert-like atmosphere.
+             The background should be visually striking - think concert stage, studio with neon lights, or outdoor performance venue.
+             The image should capture the energy and passion of live music performance.
+             Make it look like a thumbnail for a viral music video on social media.
+             High quality, photorealistic, and visually stunning.`;
 
     const [imageResponse, textResponse] = await Promise.all([
       ai.models.generateContent({
@@ -292,24 +202,30 @@ export async function GET() {
   }
 }
 
-// POST - Create new combination
+// POST - Create new music video
 export async function POST(request: NextRequest) {
   try {
-    const { instrument1, instrument2, userPhoto } = await request.json() as {
-      instrument1: Instrument;
-      instrument2: Instrument;
+    const { instrument, userPhoto } = await request.json() as {
+      instrument: Instrument;
       userPhoto?: string;
     };
 
-    if (!instrument1 || !instrument2) {
+    if (!instrument) {
       return NextResponse.json(
-        { error: 'Both instruments are required' },
+        { error: 'Instrument is required' },
         { status: 400 }
       );
     }
 
-    // Generate the AI combination
-    const result = await combineInstruments(instrument1, instrument2, userPhoto);
+    if (!userPhoto) {
+      return NextResponse.json(
+        { error: 'User photo is required for music video generation' },
+        { status: 400 }
+      );
+    }
+
+    // Generate the music video
+    const result = await generateMusicVideo(instrument, userPhoto);
 
     // Save to database
     const stmt = db.prepare(`
@@ -321,27 +237,25 @@ export async function POST(request: NextRequest) {
     `);
 
     const info = stmt.run(
-      instrument1.name, instrument1.emoji, instrument1.category,
-      instrument2.name, instrument2.emoji, instrument2.category,
+      instrument.name, instrument.emoji, instrument.category,
+      'Music Video', '🎬', 'Video',
       result.text, result.image
     );
 
     // Update usage stats
-    updateUsageStats(instrument1.name);
-    updateUsageStats(instrument2.name);
+    updateUsageStats(instrument.name);
 
     // Return the result with the database ID
     return NextResponse.json({
       id: info.lastInsertRowid,
       ...result,
-      instrument1,
-      instrument2
+      instrument
     });
 
   } catch (error) {
-    console.error('Error creating combination:', error);
+    console.error('Error creating music video:', error);
     return NextResponse.json(
-      { error: 'Failed to create combination' },
+      { error: 'Failed to create music video' },
       { status: 500 }
     );
   }

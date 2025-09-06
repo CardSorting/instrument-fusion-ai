@@ -12,8 +12,7 @@ import PhotoUpload from './components/PhotoUpload';
 import { SparklesIcon, ShuffleIcon } from './components/icons';
 
 const App: React.FC = () => {
-  const [selectedInstrument1, setSelectedInstrument1] = useState<Instrument | null>(null);
-  const [selectedInstrument2, setSelectedInstrument2] = useState<Instrument | null>(null);
+  const [selectedInstrument, setSelectedInstrument] = useState<Instrument | null>(null);
   const [generatedResult, setGeneratedResult] = useState<GeneratedResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,25 +21,16 @@ const App: React.FC = () => {
   const handleSelectInstrument = (instrument: Instrument) => {
     if (isLoading) return;
     
-    if (instrument.name === selectedInstrument1?.name) {
-      setSelectedInstrument1(null);
-      return;
-    }
-    if (instrument.name === selectedInstrument2?.name) {
-      setSelectedInstrument2(null);
+    if (instrument.name === selectedInstrument?.name) {
+      setSelectedInstrument(null);
       return;
     }
 
-    if (!selectedInstrument1) {
-      setSelectedInstrument1(instrument);
-    } else if (!selectedInstrument2) {
-      setSelectedInstrument2(instrument);
-    }
+    setSelectedInstrument(instrument);
   };
 
   const handleReset = () => {
-    setSelectedInstrument1(null);
-    setSelectedInstrument2(null);
+    setSelectedInstrument(null);
     setGeneratedResult(null);
     setError(null);
     setIsLoading(false);
@@ -50,20 +40,23 @@ const App: React.FC = () => {
   const handleRandomize = () => {
     if (isLoading) return;
     
-    // Get two random different instruments
+    // Get a random instrument
     const shuffledInstruments = [...INSTRUMENTS].sort(() => Math.random() - 0.5);
-    const randomInstrument1 = shuffledInstruments[0];
-    const randomInstrument2 = shuffledInstruments[1];
+    const randomInstrument = shuffledInstruments[0];
     
-    setSelectedInstrument1(randomInstrument1);
-    setSelectedInstrument2(randomInstrument2);
+    setSelectedInstrument(randomInstrument);
     setGeneratedResult(null);
     setError(null);
   };
 
-  const handleCombine = useCallback(async () => {
-    if (!selectedInstrument1 || !selectedInstrument2) {
-      setError("Please select two instruments to combine.");
+  const handleGenerateVideo = useCallback(async () => {
+    if (!selectedInstrument) {
+      setError("Please select an instrument to create a music video.");
+      return;
+    }
+
+    if (!userPhoto) {
+      setError("Please upload a photo to create your music video.");
       return;
     }
 
@@ -78,14 +71,14 @@ const App: React.FC = () => {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          instrument1: selectedInstrument1,
-          instrument2: selectedInstrument2,
+          instrument: selectedInstrument,
           userPhoto: userPhoto,
         }),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to create combination');
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to create music video');
       }
 
       const result = await response.json();
@@ -95,13 +88,13 @@ const App: React.FC = () => {
       });
     } catch (err) {
       console.error(err);
-      setError("Failed to create a new instrument. The AI might be resting. Please try again later.");
+      setError("Failed to create your music video. The AI might be resting. Please try again later.");
     } finally {
       setIsLoading(false);
     }
-  }, [selectedInstrument1, selectedInstrument2]);
+  }, [selectedInstrument, userPhoto]);
 
-  const canCombine = selectedInstrument1 && selectedInstrument2 && !isLoading;
+  const canGenerateVideo = selectedInstrument && userPhoto && !isLoading;
 
   return (
     <div className="min-h-screen bg-slate-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8">
@@ -110,19 +103,18 @@ const App: React.FC = () => {
           <div className="flex items-center justify-center gap-3">
             <SparklesIcon className="w-8 h-8 text-teal-400" />
             <h1 className="text-4xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-teal-300 to-sky-400 text-transparent bg-clip-text">
-              Instrument Fusion AI
+              Music Video Generator AI
             </h1>
           </div>
           <p className="mt-4 text-lg text-slate-400 max-w-2xl mx-auto">
-            Select two musical instruments and watch AI magically combine them into something new.
+            Upload your photo, select an instrument, and watch AI create an amazing music video thumbnail of you performing!
           </p>
         </header>
 
         <main>
           <div className="bg-slate-800/50 p-6 rounded-2xl shadow-2xl border border-slate-700">
             <SelectionDisplay 
-              instrument1={selectedInstrument1} 
-              instrument2={selectedInstrument2} 
+              instrument={selectedInstrument} 
             />
 
             <div className="my-6">
@@ -134,16 +126,16 @@ const App: React.FC = () => {
 
             <div className="flex items-center justify-center space-x-4 my-6">
               <button 
-                onClick={handleCombine}
-                disabled={!canCombine}
+                onClick={handleGenerateVideo}
+                disabled={!canGenerateVideo}
                 className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
-                  canCombine 
+                  canGenerateVideo 
                     ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-lg hover:shadow-teal-500/50 transform hover:scale-105' 
                     : 'bg-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 <SparklesIcon className="w-5 h-5" />
-                Combine
+                Generate Music Video
               </button>
               <button
                 onClick={handleRandomize}
@@ -172,15 +164,15 @@ const App: React.FC = () => {
             {!generatedResult && !isLoading && (
               <>
                 <div className="text-center mt-10 border-t border-slate-700 pt-6">
-                  <h2 className="text-2xl font-bold">Select Two Instruments to Begin</h2>
+                  <h2 className="text-2xl font-bold">Select an Instrument to Begin</h2>
                   <p className="text-slate-400 mt-1 mb-6">
-                    {`You have selected ${selectedInstrument1 && selectedInstrument2 ? 2 : (selectedInstrument1 || selectedInstrument2 ? 1 : 0)} of 2 instruments.`}
+                    {selectedInstrument ? `Selected: ${selectedInstrument.name}` : 'Choose an instrument for your music video'}
                   </p>
                 </div>
                 <InstrumentGrid 
                   instruments={INSTRUMENTS}
                   onSelect={handleSelectInstrument}
-                  selectedInstruments={[selectedInstrument1, selectedInstrument2].filter(Boolean) as Instrument[]}
+                  selectedInstruments={selectedInstrument ? [selectedInstrument] : []}
                 />
               </>
             )}

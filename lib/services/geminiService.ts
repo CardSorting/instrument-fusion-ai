@@ -13,10 +13,9 @@ if (FAL_KEY) {
   });
 }
 
-export const combineInstruments = async (
-  instrument1: Instrument, 
-  instrument2: Instrument, 
-  userPhoto?: string
+export const generateMusicVideo = async (
+  instrument: Instrument, 
+  userPhoto: string
 ): Promise<GeneratedResult> => {
   try {
     const response = await fetch('/api/combinations', {
@@ -25,15 +24,14 @@ export const combineInstruments = async (
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        instrument1,
-        instrument2,
+        instrument,
         userPhoto,
       }),
     });
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || 'Failed to combine instruments');
+      throw new Error(errorData.error || 'Failed to generate music video');
     }
 
     const result = await response.json();
@@ -44,7 +42,7 @@ export const combineInstruments = async (
       userPhoto: result.userPhoto,
     };
   } catch (error) {
-    console.error('Error in combineInstruments:', error);
+    console.error('Error in generateMusicVideo:', error);
     throw error;
   }
 };

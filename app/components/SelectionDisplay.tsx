@@ -3,8 +3,7 @@ import type { Instrument } from '@/lib/types';
 import { PlusIcon } from './icons';
 
 interface SelectionDisplayProps {
-  instrument1: Instrument | null;
-  instrument2: Instrument | null;
+  instrument: Instrument | null;
 }
 
 const InstrumentCard: React.FC<{ instrument: Instrument | null }> = ({ instrument }) => (
@@ -43,14 +42,10 @@ const InstrumentCard: React.FC<{ instrument: Instrument | null }> = ({ instrumen
   </div>
 );
 
-const SelectionDisplay: React.FC<SelectionDisplayProps> = ({ instrument1, instrument2 }) => {
+const SelectionDisplay: React.FC<SelectionDisplayProps> = ({ instrument }) => {
   return (
-    <div className="flex items-center justify-center gap-4 sm:gap-8">
-      <InstrumentCard instrument={instrument1} />
-      <div className="text-teal-400">
-        <PlusIcon className="w-10 h-10" />
-      </div>
-      <InstrumentCard instrument={instrument2} />
+    <div className="flex items-center justify-center">
+      <InstrumentCard instrument={instrument} />
     </div>
   );
 };
