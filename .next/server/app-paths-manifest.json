@@ -1,1 +1,4 @@
-{}
+{
+  "/api/combinations/route": "app/api/combinations/route.js",
+  "/page": "app/page.js"
+}
