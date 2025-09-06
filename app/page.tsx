@@ -3,14 +3,9 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import { Instrument, GeneratedResult } from '@/lib/types';
 import { INSTRUMENTS } from '@/lib/constants';
-import InstrumentGrid from './components/InstrumentGrid';
-import SelectionDisplay from './components/SelectionDisplay';
-import ResultDisplay from './components/ResultDisplay';
+import Stepper from './components/Stepper';
 import HistoryDisplay from './components/HistoryDisplay';
-import Loader from './components/Loader';
-import PhotoUpload from './components/PhotoUpload';
-import JobProgress from './components/JobProgress';
-import { SparklesIcon, ShuffleIcon } from './components/icons';
+import { SparklesIcon } from './components/icons';
 
 const App: React.FC = () => {
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument | null>(null);
@@ -21,6 +16,7 @@ const App: React.FC = () => {
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [jobProgress, setJobProgress] = useState<any>(null);
   const [currentCombinationId, setCurrentCombinationId] = useState<number | null>(null);
+  const [currentStep, setCurrentStep] = useState<number>(1);
 
   // Poll for job progress
   useEffect(() => {
@@ -40,6 +36,8 @@ const App: React.FC = () => {
             } : null);
             setIsLoading(false);
             setCurrentJobId(null);
+            // Auto-advance to final step
+            setCurrentStep(5);
           } else if (progress.status === 'failed') {
             setError(progress.error || 'Video generation failed');
             setIsLoading(false);
@@ -64,6 +62,10 @@ const App: React.FC = () => {
     }
 
     setSelectedInstrument(instrument);
+    // Auto-advance to next step if we're on step 1
+    if (currentStep === 1) {
+      setCurrentStep(2);
+    }
   };
 
   const handleReset = () => {
@@ -75,6 +77,19 @@ const App: React.FC = () => {
     setCurrentJobId(null);
     setJobProgress(null);
     setCurrentCombinationId(null);
+    setCurrentStep(1);
+  };
+
+  const handleStepChange = (step: number) => {
+    setCurrentStep(step);
+  };
+
+  const handlePhotoSelect = (photo: string | null) => {
+    setUserPhoto(photo);
+    // Auto-advance to next step if we're on step 2 and photo is uploaded
+    if (currentStep === 2 && photo) {
+      setCurrentStep(3);
+    }
   };
 
   const handleRandomize = () => {
@@ -135,6 +150,8 @@ const App: React.FC = () => {
       // Store combination ID for video generation
       setCurrentCombinationId(result.id);
       setIsLoading(false);
+      // Auto-advance to next step
+      setCurrentStep(4);
     } catch (err) {
       console.error(err);
       setError("Failed to create your music video thumbnail. The AI might be resting. Please try again later.");
@@ -183,116 +200,71 @@ const App: React.FC = () => {
   const canGenerateThumbnail = selectedInstrument && userPhoto && !isLoading;
   const canGenerateVideo = currentCombinationId && generatedResult && !isLoading && !generatedResult.videoUrl;
 
+  // Determine current step for progress indicator (removed - using state instead)
+
   return (
-    <div className="min-h-screen bg-slate-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8">
-      <div className="max-w-4xl mx-auto">
-        <header className="text-center mb-8">
-          <div className="flex items-center justify-center gap-3">
-            <SparklesIcon className="w-8 h-8 text-teal-400" />
-            <h1 className="text-4xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-teal-300 to-sky-400 text-transparent bg-clip-text">
+    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8 relative overflow-hidden">
+      {/* Animated background elements */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute -top-40 -right-40 w-80 h-80 bg-purple-500 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse"></div>
+        <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-teal-500 rounded-full mix-blend-multiply filter blur-xl opacity-20 animate-pulse" style={{animationDelay: '2s'}}></div>
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-sky-500 rounded-full mix-blend-multiply filter blur-xl opacity-10 animate-pulse" style={{animationDelay: '4s'}}></div>
+      </div>
+      
+      <div className="max-w-5xl mx-auto relative z-10">
+        <header className="text-center mb-12">
+          <div className="flex items-center justify-center gap-4 mb-6">
+            <div className="relative">
+              <SparklesIcon className="w-10 h-10 text-teal-400 animate-pulse" />
+              <div className="absolute inset-0 w-10 h-10 bg-teal-400 rounded-full opacity-20 animate-ping"></div>
+            </div>
+            <h1 className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight bg-gradient-to-r from-teal-300 via-purple-300 to-sky-400 text-transparent bg-clip-text animate-pulse">
               Music Video Generator AI
             </h1>
           </div>
-          <p className="mt-4 text-lg text-slate-400 max-w-2xl mx-auto">
+          <p className="mt-6 text-xl text-slate-300 max-w-3xl mx-auto leading-relaxed">
             Upload your photo, select an instrument, and watch AI create an amazing music video thumbnail of you performing!
           </p>
+          <div className="mt-6 flex items-center justify-center gap-2 text-sm text-slate-400">
+            <div className="w-2 h-2 bg-teal-400 rounded-full animate-pulse"></div>
+            <span>Powered by advanced AI technology</span>
+            <div className="w-2 h-2 bg-purple-400 rounded-full animate-pulse" style={{animationDelay: '1s'}}></div>
+          </div>
         </header>
 
         <main>
-          <div className="bg-slate-800/50 p-6 rounded-2xl shadow-2xl border border-slate-700">
-            <SelectionDisplay 
-              instrument={selectedInstrument} 
-            />
-
-            <div className="my-6">
-              <PhotoUpload 
-                onPhotoSelect={setUserPhoto}
-                selectedPhoto={userPhoto}
-              />
-            </div>
-
-            <div className="flex items-center justify-center space-x-4 my-6">
-              {!generatedResult ? (
-                <button 
-                  onClick={handleGenerateThumbnail}
-                  disabled={!canGenerateThumbnail}
-                  className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
-                    canGenerateThumbnail 
-                      ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-lg hover:shadow-teal-500/50 transform hover:scale-105' 
-                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  <SparklesIcon className="w-5 h-5" />
-                  Generate Thumbnail
-                </button>
-              ) : (
-                <button 
-                  onClick={handleGenerateVideo}
-                  disabled={!canGenerateVideo}
-                  className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
-                    canGenerateVideo 
-                      ? 'bg-purple-500 hover:bg-purple-400 text-white shadow-lg hover:shadow-purple-500/50 transform hover:scale-105' 
-                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-                  }`}
-                >
-                  <SparklesIcon className="w-5 h-5" />
-                  Generate Video
-                </button>
-              )}
-              <button
-                onClick={handleRandomize}
-                disabled={isLoading}
-                className={`px-6 py-3 font-medium rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
-                  isLoading
-                    ? "bg-slate-600 text-slate-400 cursor-not-allowed"
-                    : "text-purple-400 hover:text-white hover:bg-purple-600 border border-purple-400 hover:border-purple-600"
-                }`}
-              >
-                <ShuffleIcon className="w-4 h-4" />
-                Randomize
-              </button>
-              <button
-                onClick={handleReset}
-                className="px-6 py-3 font-medium text-slate-400 hover:text-white hover:bg-slate-700 rounded-full transition-colors"
-              >
-                Reset
-              </button>
-            </div>
-            
-            {jobProgress && <JobProgress progress={jobProgress} />}
-            {isLoading && !jobProgress && <Loader />}
-            {error && <p className="text-center text-red-400 mt-4 bg-red-900/50 p-3 rounded-lg">{error}</p>}
-            {generatedResult && !jobProgress && (
-              <ResultDisplay 
-                result={generatedResult} 
-                onGenerateVideo={handleGenerateVideo}
-                canGenerateVideo={Boolean(canGenerateVideo)}
-                isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
-              />
-            )}
-
-            {!generatedResult && !isLoading && (
-              <>
-                <div className="text-center mt-10 border-t border-slate-700 pt-6">
-                  <h2 className="text-2xl font-bold">Select an Instrument to Begin</h2>
-                  <p className="text-slate-400 mt-1 mb-6">
-                    {selectedInstrument ? `Selected: ${selectedInstrument.name}` : 'Choose an instrument for your music video'}
-                  </p>
-                </div>
-                <InstrumentGrid 
-                  instruments={INSTRUMENTS}
-                  onSelect={handleSelectInstrument}
-                  selectedInstruments={selectedInstrument ? [selectedInstrument] : []}
-                />
-              </>
-            )}
-          </div>
+          <Stepper
+            currentStep={currentStep}
+            onStepChange={handleStepChange}
+            selectedInstrument={selectedInstrument}
+            onSelectInstrument={handleSelectInstrument}
+            userPhoto={userPhoto}
+            onPhotoSelect={handlePhotoSelect}
+            generatedResult={generatedResult}
+            onGenerateThumbnail={handleGenerateThumbnail}
+            onGenerateVideo={handleGenerateVideo}
+            isLoading={isLoading}
+            error={error}
+            jobProgress={jobProgress}
+            canGenerateThumbnail={Boolean(canGenerateThumbnail)}
+            canGenerateVideo={Boolean(canGenerateVideo)}
+            isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
+          />
         </main>
 
         <HistoryDisplay />
         
-        <footer className="text-center mt-8 text-slate-500 text-sm">
-          <p>Powered by FAL AI. Created with passion by a world-class React engineer.</p>
+        <footer className="text-center mt-16 relative z-10">
+          <div className="bg-white/5 backdrop-blur-xl rounded-2xl p-6 border border-white/10">
+            <p className="text-slate-300 text-sm">
+              <span className="inline-flex items-center gap-2">
+                <SparklesIcon className="w-4 h-4 text-teal-400" />
+                Powered by FAL AI
+              </span>
+              <span className="mx-2 text-slate-500">•</span>
+              <span>Created with passion by a world-class React engineer</span>
+            </p>
+          </div>
         </footer>
       </div>
     </div>
