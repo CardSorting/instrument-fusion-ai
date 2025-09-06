@@ -36,6 +36,8 @@ View your app in AI Studio: https://ai.studio/apps/temp/1
    REDIS_URL=redis://:MyStrongPassword123!@108.175.14.173:6379
    ```
 
+**Note**: Your Redis server (v6.0.16) is compatible with BullMQ. While Redis 6.2.0+ is recommended for optimal performance, your current version works perfectly fine.
+
 3. Run the app:
    `npm run dev`
 

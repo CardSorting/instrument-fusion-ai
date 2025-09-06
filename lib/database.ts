@@ -17,7 +17,7 @@ export function initializeDatabase() {
       instrument2_emoji TEXT NOT NULL,
       instrument2_category TEXT NOT NULL,
       generated_text TEXT NOT NULL,
-      generated_image TEXT NOT NULL,
+      generated_image TEXT,
       generated_video TEXT,
       job_id TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -36,6 +36,42 @@ export function initializeDatabase() {
     db.exec(`ALTER TABLE combinations ADD COLUMN job_id TEXT`);
   } catch (error) {
     // Column already exists, ignore error
+  }
+
+  // Update generated_image column to allow NULL (migration)
+  try {
+    // SQLite doesn't support ALTER COLUMN, so we need to recreate the table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS combinations_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        instrument1_name TEXT NOT NULL,
+        instrument1_emoji TEXT NOT NULL,
+        instrument1_category TEXT NOT NULL,
+        instrument2_name TEXT NOT NULL,
+        instrument2_emoji TEXT NOT NULL,
+        instrument2_category TEXT NOT NULL,
+        generated_text TEXT NOT NULL,
+        generated_image TEXT,
+        generated_video TEXT,
+        job_id TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    
+    // Copy data from old table to new table
+    db.exec(`
+      INSERT INTO combinations_new 
+      SELECT id, instrument1_name, instrument1_emoji, instrument1_category,
+             instrument2_name, instrument2_emoji, instrument2_category,
+             generated_text, generated_image, generated_video, job_id, created_at
+      FROM combinations
+    `);
+    
+    // Drop old table and rename new table
+    db.exec(`DROP TABLE combinations`);
+    db.exec(`ALTER TABLE combinations_new RENAME TO combinations`);
+  } catch (error) {
+    // Migration already completed or table doesn't exist, ignore error
   }
 
   // Table for user preferences (for future features)
