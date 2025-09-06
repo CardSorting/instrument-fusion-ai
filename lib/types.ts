@@ -12,6 +12,7 @@ export interface GeneratedResult {
   image: string; // base64 data URL
   text: string;
   userPhoto?: string; // User's uploaded photo (base64)
+  videoUrl?: string; // URL of generated video with sound effects
 }
 
 
