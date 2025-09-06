@@ -235,6 +235,156 @@ const resizeImageForFAL = async (imageUrl: string): Promise<string> => {
   }
 };
 
+// Helper function to convert image to 16:9 aspect ratio for Veo 3 with smart cropping
+const convertTo16x9ForVeo3 = async (imageUrl: string): Promise<string> => {
+  try {
+    console.log(`Converting image to 16:9 for Veo 3 with smart cropping: ${imageUrl}`);
+    
+    // Download the image
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to download image: ${response.statusText}`);
+    }
+    
+    const imageBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(imageBuffer);
+    
+    // Get image metadata
+    const metadata = await sharp(buffer).metadata();
+    console.log(`Original image dimensions: ${metadata.width}x${metadata.height}`);
+    
+    if (!metadata.width || !metadata.height) {
+      throw new Error('Could not determine image dimensions');
+    }
+    
+    const originalWidth = metadata.width;
+    const originalHeight = metadata.height;
+    const originalAspectRatio = originalWidth / originalHeight;
+    const targetAspectRatio = 16 / 9;
+    
+    // Target dimensions (720p for Veo 3)
+    const targetWidth = 1280;
+    const targetHeight = 720;
+    
+    let processedBuffer: Buffer;
+    
+    if (Math.abs(originalAspectRatio - targetAspectRatio) < 0.1) {
+      // Image is already close to 16:9, just resize
+      console.log('Image is already close to 16:9, resizing only');
+      processedBuffer = await sharp(buffer)
+        .resize(targetWidth, targetHeight, {
+          fit: 'fill'
+        })
+        .jpeg({ quality: 90 })
+        .toBuffer();
+    } else if (originalAspectRatio > targetAspectRatio) {
+      // Image is wider than 16:9, crop horizontally
+      console.log('Image is wider than 16:9, cropping horizontally');
+      
+      // Calculate the height that would give us 16:9 with original width
+      const idealHeight = Math.round(originalWidth / targetAspectRatio);
+      
+      if (idealHeight <= originalHeight) {
+        // We can crop vertically to get 16:9
+        const cropTop = Math.round((originalHeight - idealHeight) / 2);
+        processedBuffer = await sharp(buffer)
+          .extract({
+            left: 0,
+            top: cropTop,
+            width: originalWidth,
+            height: idealHeight
+          })
+          .resize(targetWidth, targetHeight)
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      } else {
+        // We need to crop horizontally
+        const idealWidth = Math.round(originalHeight * targetAspectRatio);
+        const cropLeft = Math.round((originalWidth - idealWidth) / 2);
+        processedBuffer = await sharp(buffer)
+          .extract({
+            left: cropLeft,
+            top: 0,
+            width: idealWidth,
+            height: originalHeight
+          })
+          .resize(targetWidth, targetHeight)
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      }
+    } else {
+      // Image is taller than 16:9, crop vertically with smart positioning
+      console.log('Image is taller than 16:9, cropping vertically with smart positioning');
+      
+      // Calculate the width that would give us 16:9 with original height
+      const idealWidth = Math.round(originalHeight * targetAspectRatio);
+      
+      if (idealWidth <= originalWidth) {
+        // We can crop horizontally to get 16:9
+        const cropLeft = Math.round((originalWidth - idealWidth) / 2);
+        processedBuffer = await sharp(buffer)
+          .extract({
+            left: cropLeft,
+            top: 0,
+            width: idealWidth,
+            height: originalHeight
+          })
+          .resize(targetWidth, targetHeight)
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      } else {
+        // We need to crop vertically - use smart positioning
+        const idealHeight = Math.round(originalWidth / targetAspectRatio);
+        
+        // Smart cropping: analyze the image to determine best crop position
+        // For now, use a rule-based approach that favors the upper portion
+        // but not too aggressively to avoid cutting off the person's head
+        
+        const excessHeight = originalHeight - idealHeight;
+        let cropTop: number;
+        
+        if (excessHeight < originalHeight * 0.3) {
+          // Small excess, crop from top (person likely in upper portion)
+          cropTop = Math.round(excessHeight * 0.3);
+        } else if (excessHeight < originalHeight * 0.5) {
+          // Medium excess, crop more from top but leave some space
+          cropTop = Math.round(excessHeight * 0.4);
+        } else {
+          // Large excess, crop from center to preserve both head and body
+          cropTop = Math.round(excessHeight * 0.5);
+        }
+        
+        console.log(`Smart vertical crop: removing ${excessHeight}px from top ${cropTop}px`);
+        
+        processedBuffer = await sharp(buffer)
+          .extract({
+            left: 0,
+            top: cropTop,
+            width: originalWidth,
+            height: idealHeight
+          })
+          .resize(targetWidth, targetHeight)
+          .jpeg({ quality: 90 })
+          .toBuffer();
+      }
+    }
+    
+    // Upload processed image to B2
+    const processedFileName = generateFileName('veo3-thumbnail', 'jpg');
+    const processedUrl = await uploadBase64ImageToB2(
+      processedBuffer.toString('base64'), 
+      processedFileName
+    );
+    
+    console.log(`Smart 16:9 processed image uploaded: ${processedUrl}`);
+    return processedUrl;
+    
+  } catch (error) {
+    console.error('Error converting image to 16:9:', error);
+    throw new Error(`Failed to convert image to 16:9: ${error}`);
+  }
+};
+
 // Thumbnail generation worker
 const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<GenerateThumbnailJob>) => {
   const { instrument, userPhoto, jobId } = job.data;
@@ -285,32 +435,19 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
     }
     
-    // Resize image to fit FAL AI requirements (max 1920px)
-    const resizedThumbnailUrl = await resizeImageForFAL(thumbnailUrl);
+    // Convert image to 16:9 aspect ratio for Veo 3
+    const resizedThumbnailUrl = await convertTo16x9ForVeo3(thumbnailUrl);
     
     await updateJobProgress(jobId, 'processing', 50, 'Generating video with FAL...');
     console.log(`Generating video with resized thumbnail URL: ${resizedThumbnailUrl}`);
     
-    const result = await fal.subscribe("fal-ai/wan/v2.2-a14b/image-to-video", {
+    const result = await fal.subscribe("fal-ai/veo3/image-to-video", {
       input: {
-        prompt: `Bring this image to life with subtle animation.`,
+        prompt: "Subtle breathing and natural micro-movements to bring the image to life",
         image_url: resizedThumbnailUrl,
-        aspect_ratio: "auto",
-        resolution: "720p",
-        num_frames: 81,
-        frames_per_second: 24,
-        num_inference_steps: 27,
-        enable_safety_checker: true,
-        enable_prompt_expansion: false,
-        acceleration: "regular",
-        guidance_scale: 1.0,
-        guidance_scale_2: 1.0,
-        shift: 5,
-        interpolator_model: "film",
-        num_interpolated_frames: 1,
-        adjust_fps_for_interpolation: true,
-        video_quality: "high",
-        video_write_mode: "balanced"
+        duration: "8s",
+        generate_audio: false,
+        resolution: "720p"
       },
       logs: true,
       onQueueUpdate: (update) => {
