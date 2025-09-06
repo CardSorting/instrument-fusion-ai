@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
-import { Instrument, GeneratedResult } from '@/lib/types';
+import { Instrument, GeneratedResult, GeneratedSong } from '@/lib/types';
 import { INSTRUMENTS } from '@/lib/constants';
 import Stepper from './components/Stepper';
 import HistoryDisplay from './components/HistoryDisplay';
+import { SongDisplay } from './components/SongDisplay';
+import { SongProgress } from './components/SongProgress';
 import { SparklesIcon } from './components/icons';
 
 interface CanvasElement {
@@ -30,6 +32,11 @@ const App: React.FC = () => {
   const [currentCombinationId, setCurrentCombinationId] = useState<number | null>(null);
   const [currentStep, setCurrentStep] = useState<number>(1);
   const [canvasData, setCanvasData] = useState<CanvasElement[]>([]);
+  
+  // Song generation state
+  const [generatedSong, setGeneratedSong] = useState<GeneratedSong | null>(null);
+  const [songJobId, setSongJobId] = useState<string | null>(null);
+  const [isGeneratingSong, setIsGeneratingSong] = useState<boolean>(false);
 
   // Load persisted state on component mount
   useEffect(() => {
@@ -316,8 +323,60 @@ const App: React.FC = () => {
     }
   }, [currentCombinationId, generatedResult]);
 
+  const handleGenerateSong = useCallback(async () => {
+    if (!currentCombinationId || !generatedResult || !selectedInstrument) {
+      setError("Please generate a thumbnail first.");
+      return;
+    }
+
+    setIsGeneratingSong(true);
+    setError(null);
+    setGeneratedSong(null);
+
+    try {
+      const response = await fetch('/api/generate-song', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          combinationId: currentCombinationId,
+          imageUrl: generatedResult.image,
+          instrument: selectedInstrument,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to generate song');
+      }
+
+      const result = await response.json();
+      
+      // Start tracking the song generation job
+      setSongJobId(result.jobId);
+    } catch (err) {
+      console.error(err);
+      setError("Failed to generate song. Please try again later.");
+      setIsGeneratingSong(false);
+    }
+  }, [currentCombinationId, generatedResult, selectedInstrument]);
+
+  const handleSongComplete = useCallback((song: GeneratedSong) => {
+    setGeneratedSong(song);
+    setIsGeneratingSong(false);
+    setSongJobId(null);
+  }, []);
+
+  const handleSongError = useCallback((error: string) => {
+    setError(error);
+    setIsGeneratingSong(false);
+    setSongJobId(null);
+  }, []);
+
   const canGenerateThumbnail = selectedInstrument && userPhoto && !isLoading;
   const canGenerateVideo = currentCombinationId && generatedResult && !isLoading && !generatedResult.videoUrl;
+  const canGenerateSong = currentCombinationId && generatedResult && selectedInstrument && !isGeneratingSong && !generatedSong;
 
   // Determine current step for progress indicator (removed - using state instead)
 
@@ -362,12 +421,19 @@ const App: React.FC = () => {
             generatedResult={generatedResult}
             onGenerateThumbnail={handleGenerateThumbnail}
             onGenerateVideo={handleGenerateVideo}
+            onGenerateSong={handleGenerateSong}
             isLoading={isLoading}
             error={error}
             jobProgress={jobProgress}
             canGenerateThumbnail={Boolean(canGenerateThumbnail)}
             canGenerateVideo={Boolean(canGenerateVideo)}
+            canGenerateSong={Boolean(canGenerateSong)}
             isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
+            isGeneratingSong={isGeneratingSong}
+            generatedSong={generatedSong}
+            songJobId={songJobId}
+            onSongComplete={handleSongComplete}
+            onSongError={handleSongError}
             onRandomizeInstrument={handleRandomize}
             canvasData={canvasData}
             onCanvasUpdate={handleCanvasUpdate}

@@ -111,6 +111,27 @@ export function initializeDatabase() {
       FOREIGN KEY (combination_id) REFERENCES combinations (id)
     )
   `);
+
+  // Table for generated songs
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS songs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      combination_id INTEGER NOT NULL,
+      lyrics TEXT NOT NULL,
+      mood TEXT NOT NULL,
+      genre TEXT NOT NULL,
+      tempo TEXT NOT NULL,
+      instruments TEXT NOT NULL,
+      description TEXT NOT NULL,
+      audio_url TEXT NOT NULL,
+      seed INTEGER,
+      tags TEXT,
+      file_name TEXT,
+      file_size INTEGER,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (combination_id) REFERENCES combinations (id)
+    )
+  `);
 }
 
 // Initialize database on import

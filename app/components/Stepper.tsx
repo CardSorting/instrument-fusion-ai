@@ -1,13 +1,15 @@
 import React from 'react';
-import { Instrument, GeneratedResult } from '@/lib/types';
+import { Instrument, GeneratedResult, GeneratedSong } from '@/lib/types';
 import { INSTRUMENTS } from '@/lib/constants';
 import InstrumentGrid from './InstrumentGrid';
 import SelectionDisplay from './SelectionDisplay';
 import PhotoUpload from './PhotoUpload';
 import ResultDisplay from './ResultDisplay';
 import JobProgress from './JobProgress';
+import { SongDisplay } from './SongDisplay';
+import { SongProgress } from './SongProgress';
 import Loader from './Loader';
-import { SparklesIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ShuffleIcon } from './icons';
+import { SparklesIcon, ArrowLeftIcon, ArrowRightIcon, CheckIcon, ShuffleIcon, MusicIcon } from './icons';
 
 interface CanvasElement {
   id: string;
@@ -31,12 +33,19 @@ interface StepperProps {
   generatedResult: GeneratedResult | null;
   onGenerateThumbnail: () => void;
   onGenerateVideo: () => void;
+  onGenerateSong: () => void;
   isLoading: boolean;
   error: string | null;
   jobProgress: any;
   canGenerateThumbnail: boolean;
   canGenerateVideo: boolean;
+  canGenerateSong: boolean;
   isGeneratingVideo: boolean;
+  isGeneratingSong: boolean;
+  generatedSong: GeneratedSong | null;
+  songJobId: string | null;
+  onSongComplete: (song: GeneratedSong) => void;
+  onSongError: (error: string) => void;
   onRandomizeInstrument?: () => void;
   canvasData?: CanvasElement[];
   onCanvasUpdate?: (canvasData: CanvasElement[]) => void;
@@ -52,12 +61,19 @@ const Stepper: React.FC<StepperProps> = ({
   generatedResult,
   onGenerateThumbnail,
   onGenerateVideo,
+  onGenerateSong,
   isLoading,
   error,
   jobProgress,
   canGenerateThumbnail,
   canGenerateVideo,
+  canGenerateSong,
   isGeneratingVideo,
+  isGeneratingSong,
+  generatedSong,
+  songJobId,
+  onSongComplete,
+  onSongError,
   onRandomizeInstrument,
   canvasData,
   onCanvasUpdate,
@@ -89,9 +105,15 @@ const Stepper: React.FC<StepperProps> = ({
     },
     {
       id: 5,
+      title: "Generate Song",
+      icon: "🎶",
+      description: "Create music from image"
+    },
+    {
+      id: 6,
       title: "Complete!",
       icon: "✨",
-      description: "Your video is ready"
+      description: "Your creation is ready"
     }
   ];
 
@@ -102,6 +124,7 @@ const Stepper: React.FC<StepperProps> = ({
       case 3: return selectedInstrument !== null && userPhoto !== null;
       case 4: return generatedResult !== null;
       case 5: return generatedResult?.videoUrl !== undefined;
+      case 6: return generatedSong !== null;
       default: return false;
     }
   };
@@ -112,6 +135,7 @@ const Stepper: React.FC<StepperProps> = ({
       case 2: return userPhoto !== null;
       case 3: return generatedResult !== null;
       case 4: return generatedResult?.videoUrl !== undefined;
+      case 5: return generatedSong !== null;
       default: return false;
     }
   };
@@ -121,7 +145,7 @@ const Stepper: React.FC<StepperProps> = ({
   };
 
   const handleNext = () => {
-    if (canGoNext() && currentStep < 5) {
+    if (canGoNext() && currentStep < 6) {
       onStepChange(currentStep + 1);
     }
   };
@@ -323,23 +347,99 @@ const Stepper: React.FC<StepperProps> = ({
           <div className="space-y-8">
             <div className="text-center">
               <h2 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-300 text-transparent bg-clip-text mb-4">
-                ✨ Your Music Video is Ready!
+                🎶 Generate Song from Image
               </h2>
               <p className="text-slate-300 text-lg mb-2">
-                Congratulations! Your AI-generated music video is complete
+                Create a custom song inspired by your music video image
               </p>
               <p className="text-slate-400 text-sm">
-                You can now watch and share your personalized music video
+                AI will analyze the image and generate lyrics and music
               </p>
             </div>
             
             {generatedResult && (
-              <ResultDisplay 
-                result={generatedResult} 
-                onGenerateVideo={onGenerateVideo}
-                canGenerateVideo={canGenerateVideo}
-                isGeneratingVideo={isGeneratingVideo}
-              />
+              <div className="space-y-6">
+                <div className="bg-slate-800/50 rounded-lg p-6">
+                  <h3 className="text-lg font-semibold text-white mb-4">Your Music Video Image</h3>
+                  <div className="flex justify-center">
+                    <img 
+                      src={generatedResult.image} 
+                      alt="Generated thumbnail" 
+                      className="max-w-sm rounded-lg shadow-lg"
+                    />
+                  </div>
+                </div>
+
+                {isGeneratingSong && songJobId && (
+                  <SongProgress 
+                    jobId={songJobId}
+                    onComplete={onSongComplete}
+                    onError={onSongError}
+                  />
+                )}
+
+                {generatedSong && (
+                  <SongDisplay 
+                    song={generatedSong}
+                  />
+                )}
+
+                {!isGeneratingSong && !generatedSong && (
+                  <div className="text-center">
+                    <button
+                      onClick={onGenerateSong}
+                      disabled={!canGenerateSong}
+                      className={`px-8 py-4 rounded-lg font-semibold text-lg transition-all duration-300 ${
+                        canGenerateSong
+                          ? 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-lg hover:shadow-xl transform hover:scale-105'
+                          : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <MusicIcon className="w-6 h-6 inline mr-2" />
+                      Generate Song
+                    </button>
+                    {!canGenerateSong && (
+                      <p className="text-slate-400 text-sm mt-2">
+                        Complete video generation first
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+
+      case 6:
+        return (
+          <div className="space-y-8">
+            <div className="text-center">
+              <h2 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-300 text-transparent bg-clip-text mb-4">
+                ✨ Your Creation is Ready!
+              </h2>
+              <p className="text-slate-300 text-lg mb-2">
+                Congratulations! Your AI-generated music video and song are complete
+              </p>
+              <p className="text-slate-400 text-sm">
+                You can now watch, listen, and share your personalized creation
+              </p>
+            </div>
+            
+            {generatedResult && (
+              <div className="space-y-6">
+                <ResultDisplay 
+                  result={generatedResult} 
+                  onGenerateVideo={onGenerateVideo}
+                  canGenerateVideo={canGenerateVideo}
+                  isGeneratingVideo={isGeneratingVideo}
+                />
+                
+                {generatedSong && (
+                  <SongDisplay 
+                    song={generatedSong}
+                  />
+                )}
+              </div>
             )}
           </div>
         );

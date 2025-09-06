@@ -115,6 +115,13 @@ export interface GenerateSoundJob {
   jobId: string;
 }
 
+export interface GenerateSongJob {
+  combinationId: number;
+  imageUrl: string;
+  instrument: Instrument;
+  jobId: string;
+}
+
 export interface JobProgress {
   jobId: string;
   status: 'pending' | 'processing' | 'completed' | 'failed';
@@ -148,6 +155,7 @@ const isRedisAvailable = async (): Promise<boolean> => {
 // Queues
 export const thumbnailQueue = new Queue('thumbnail-generation', { connection: redis });
 export const videoQueue = new Queue('video-generation', { connection: redis });
+export const songQueue = new Queue('song-generation', { connection: redis });
 // Sound queue removed - no longer needed
 
 // Helper function to load and convert image to base64
@@ -501,11 +509,105 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
   }
 }, { connection: redis });
 
+// Song generation worker
+const songWorker = new Worker('song-generation', async (job: Job<GenerateSongJob>) => {
+  const { combinationId, imageUrl, instrument, jobId } = job.data;
+  
+  try {
+    await updateJobProgress(jobId, 'processing', 10, 'Starting song generation...');
+    
+    // Import services dynamically to avoid circular dependencies
+    const { analyzeImageForSong } = await import('./geminiService');
+    const { generateSongWithSonauto } = await import('./sonautoService');
+    
+    await updateJobProgress(jobId, 'processing', 20, 'Analyzing image with Gemini...');
+    
+    // Step 1: Analyze image and generate song analysis
+    const songAnalysis = await analyzeImageForSong(imageUrl, instrument);
+    
+    await updateJobProgress(jobId, 'processing', 40, 'Song analysis complete, generating music...');
+    
+    // Step 2: Generate song with Sonauto
+    const songResult = await generateSongWithSonauto(songAnalysis, (message) => {
+      updateJobProgress(jobId, 'processing', 50, message);
+    });
+    
+    await updateJobProgress(jobId, 'processing', 80, 'Uploading song to storage...');
+    
+    // Step 3: Upload song to Backblaze B2
+    const songFileName = generateFileName('song', 'mp3');
+    const finalSongUrl = await downloadAndUploadToB2(songResult.audioUrl, songFileName, 'audio/mp3');
+    
+    console.log(`Song uploaded to B2: ${finalSongUrl}`);
+    
+    // Step 4: Save song to database
+    const finalResult = {
+      songUrl: finalSongUrl,
+      lyrics: songAnalysis.lyrics,
+      mood: songAnalysis.mood,
+      genre: songAnalysis.genre,
+      tempo: songAnalysis.tempo,
+      instruments: songAnalysis.instruments,
+      description: songAnalysis.description,
+      seed: songResult.seed,
+      tags: songResult.tags,
+      fileName: songResult.fileName,
+      fileSize: songResult.fileSize
+    };
+    
+    await handleSongCompletion(combinationId, finalResult);
+    
+    await updateJobProgress(jobId, 'completed', 100, 'Song generation complete!', finalResult);
+    
+    return finalResult;
+  } catch (error) {
+    console.error(`Song generation failed for job ${jobId}:`, error);
+    
+    // Log detailed error information for debugging
+    if (error && typeof error === 'object') {
+      if ('message' in error) {
+        console.error('Error message:', error.message);
+      }
+      if ('status' in error) {
+        console.error('Error status:', error.status);
+      }
+    }
+    
+    await updateJobProgress(jobId, 'failed', 0, `Song generation failed: ${error}`);
+    throw error;
+  }
+}, { connection: redis });
+
 // Sound generation worker has been removed - video generation now completes the job directly
 
 // Add event listeners to chain jobs (removed automatic chaining)
 
 // Event listeners removed - video generation now completes the job directly
+
+// Get job status
+export const getJobStatus = async (jobId: string): Promise<JobProgress | null> => {
+  try {
+    const redisAvailable = await isRedisAvailable();
+    
+    if (redisAvailable) {
+      const redis = redisService.getConnection();
+      const key = getJobProgressKey(jobId);
+      const data = await redis.get(key);
+      
+      if (data) {
+        return JSON.parse(data);
+      }
+    } else {
+      // Fallback to in-memory storage
+      return jobProgressFallback.get(jobId) || null;
+    }
+    
+    return null;
+  } catch (error) {
+    console.error(`Failed to get job status for ${jobId}:`, error);
+    return null;
+  }
+};
 
 // Job progress management
 export const updateJobProgress = async (jobId: string, status: JobProgress['status'], progress: number, message: string, result?: any, error?: string) => {
@@ -620,6 +722,43 @@ const handleVideoCompletion = async (combinationId: number, result: any) => {
   }
 };
 
+// Song completion handler
+const handleSongCompletion = async (combinationId: number, result: any) => {
+  try {
+    // Insert song into songs table
+    const stmt = db.prepare(`
+      INSERT INTO songs (
+        combination_id, lyrics, mood, genre, tempo, instruments, 
+        description, audio_url, seed, tags, file_name, file_size, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    
+    const instrumentsJson = JSON.stringify(result.instruments);
+    const tagsJson = JSON.stringify(result.tags);
+    const now = new Date().toISOString();
+    
+    stmt.run(
+      combinationId,
+      result.lyrics,
+      result.mood,
+      result.genre,
+      result.tempo,
+      instrumentsJson,
+      result.description,
+      result.songUrl,
+      result.seed,
+      tagsJson,
+      result.fileName,
+      result.fileSize,
+      now
+    );
+    
+    console.log(`Database updated for combination ${combinationId} with song`);
+  } catch (error) {
+    console.error(`Failed to update database for combination ${combinationId}:`, error);
+  }
+};
+
 // Main workflow function (deprecated - now using immediate thumbnail generation)
 export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto: string): Promise<string> => {
   const jobId = `music-video-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
@@ -661,6 +800,35 @@ export const startVideoGenerationWorkflow = async (combinationId: number, imageU
     return jobId;
   } catch (error) {
     await updateJobProgress(jobId, 'failed', 0, `Video generation workflow failed: ${error}`);
+    throw error;
+  }
+};
+
+// Song generation workflow function
+export const startSongGenerationWorkflow = async (
+  combinationId: number, 
+  imageUrl: string, 
+  instrument: Instrument
+): Promise<string> => {
+  const jobId = `song-generation-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+  
+  try {
+    // Create persistent job record
+    await JobPersistenceService.createJob(jobId, 'song-generation', combinationId);
+    
+    await updateJobProgress(jobId, 'pending', 0, 'Starting song generation workflow...');
+    
+    // Step 1: Generate song
+    await songQueue.add('generate-song', {
+      combinationId,
+      imageUrl,
+      instrument,
+      jobId,
+    });
+    
+    return jobId;
+  } catch (error) {
+    await updateJobProgress(jobId, 'failed', 0, `Song generation workflow failed: ${error}`);
     throw error;
   }
 };
@@ -715,7 +883,9 @@ export const recoverActiveJobs = async (): Promise<void> => {
 export const cleanup = async () => {
   await thumbnailQueue.close();
   await videoQueue.close();
+  await songQueue.close();
   await thumbnailWorker.close();
   await videoWorker.close();
+  await songWorker.close();
   await redisService.disconnect();
 };

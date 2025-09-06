@@ -36,3 +36,38 @@ export interface UsageStats {
   usage_count: number;
   last_used_at: string;
 }
+
+export interface SongAnalysis {
+  lyrics: string;
+  mood: string;
+  genre: string;
+  tempo: string;
+  instruments: string[];
+  description: string;
+}
+
+export interface SongGenerationResult {
+  audioUrl: string;
+  seed: number;
+  tags: string[];
+  lyrics: string;
+  fileSize: number;
+  fileName: string;
+}
+
+export interface GeneratedSong {
+  id: number;
+  combinationId: number;
+  lyrics: string;
+  mood: string;
+  genre: string;
+  tempo: string;
+  instruments: string[];
+  description: string;
+  audioUrl: string;
+  seed: number;
+  tags: string[];
+  fileName: string;
+  fileSize: number;
+  createdAt: string;
+}
