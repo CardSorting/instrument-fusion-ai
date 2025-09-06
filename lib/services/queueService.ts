@@ -436,19 +436,19 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
     }
     
-    // Use thumbnail directly - Kling supports dynamic aspect ratios
+    // Use thumbnail directly - Veo 3 Fast will crop to 16:9 aspect ratio if needed
     const resizedThumbnailUrl = thumbnailUrl;
     
-    await updateJobProgress(jobId, 'processing', 50, 'Generating video with Kling 2.1 Master...');
+    await updateJobProgress(jobId, 'processing', 50, 'Generating video with Veo 3 Fast...');
     console.log(`Generating video with thumbnail URL: ${resizedThumbnailUrl}`);
     
-    const result = await fal.subscribe("fal-ai/kling-video/v2.1/master/image-to-video", {
+    const result = await fal.subscribe("fal-ai/veo3/fast/image-to-video", {
       input: {
-        prompt: "Subtle breathing and natural micro-movements to bring the image to life",
+        prompt: "The musician performs with subtle breathing and natural micro-movements, bringing the image to life with gentle swaying and authentic playing gestures. The camera maintains a steady focus with minimal movement, creating an intimate performance atmosphere.",
         image_url: resizedThumbnailUrl,
-        duration: "5",
-        negative_prompt: "blur, distort, and low quality",
-        cfg_scale: 0.5
+        duration: "8s",
+        generate_audio: true,
+        resolution: "720p"
       },
       logs: true,
       onQueueUpdate: (update) => {

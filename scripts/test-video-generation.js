@@ -60,7 +60,7 @@ async function testVideoGeneration() {
   }
   
   // Import the queue service
-  const { startVideoGenerationWorkflow, getJobProgress, cleanup, startThumbnailGenerationWorkflow } = await importQueueService();
+  const { startVideoGenerationWorkflow, getJobProgress, cleanup, startMusicVideoWorkflow } = await importQueueService();
   
   // Test with a raw user photo URL that will go through the full workflow
   // This will test both thumbnail generation (with smart cropping) and video generation
@@ -80,7 +80,7 @@ async function testVideoGeneration() {
   try {
     // First, generate a thumbnail with smart cropping
     console.log('\n🚀 Starting thumbnail generation workflow...');
-    const thumbnailJobId = await startThumbnailGenerationWorkflow(testInstrument, testUserPhotoUrl);
+    const thumbnailJobId = await startMusicVideoWorkflow(testInstrument, testUserPhotoUrl);
     console.log(`✅ Thumbnail job started with ID: ${thumbnailJobId}`);
     
     // Wait for thumbnail generation to complete
