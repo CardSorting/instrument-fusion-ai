@@ -273,9 +273,13 @@ const App: React.FC = () => {
         videoUrl: undefined,
       });
       
-      // Store combination ID for video generation
+      // Store combination ID for video and song generation
       setCurrentCombinationId(result.id);
       setIsLoading(false);
+      
+      // Auto-start both video and song generation
+      await startVideoAndSongGeneration(result.id, result.image, selectedInstrument);
+      
       // Auto-advance to next step
       setCurrentStep(4);
     } catch (err) {
@@ -284,6 +288,66 @@ const App: React.FC = () => {
       setIsLoading(false);
     }
   }, [selectedInstrument, userPhoto]);
+
+  const startVideoAndSongGeneration = useCallback(async (
+    combinationId: number, 
+    imageUrl: string, 
+    instrument: Instrument
+  ) => {
+    try {
+      // Start both video and song generation simultaneously
+      const [videoResponse, songResponse] = await Promise.all([
+        fetch('/api/generate-video', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            combinationId,
+            imageUrl,
+          }),
+        }),
+        fetch('/api/generate-song', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            combinationId,
+            imageUrl,
+            instrument,
+          }),
+        })
+      ]);
+
+      if (!videoResponse.ok) {
+        const errorData = await videoResponse.json();
+        throw new Error(`Video generation failed: ${errorData.error}`);
+      }
+
+      if (!songResponse.ok) {
+        const errorData = await songResponse.json();
+        throw new Error(`Song generation failed: ${errorData.error}`);
+      }
+
+      const [videoResult, songResult] = await Promise.all([
+        videoResponse.json(),
+        songResponse.json()
+      ]);
+
+      // Set both job IDs for tracking
+      setCurrentJobId(videoResult.jobId);
+      setSongJobId(songResult.jobId);
+      
+      // Set loading states
+      setIsLoading(true);
+      setIsGeneratingSong(true);
+      
+    } catch (error) {
+      console.error('Error starting video and song generation:', error);
+      setError(`Failed to start generation: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }, []);
 
   const handleGenerateVideo = useCallback(async () => {
     if (!currentCombinationId || !generatedResult) {
@@ -374,6 +438,18 @@ const App: React.FC = () => {
     setSongJobId(null);
   }, []);
 
+  const handleVideoComplete = useCallback((result: any) => {
+    if (result?.videoUrl) {
+      setGeneratedResult(prev => prev ? { ...prev, videoUrl: result.videoUrl } : null);
+    }
+    setIsLoading(false);
+  }, []);
+
+  const handleVideoError = useCallback((error: string) => {
+    setError(error);
+    setIsLoading(false);
+  }, []);
+
   const canGenerateThumbnail = selectedInstrument && userPhoto && !isLoading;
   const canGenerateVideo = currentCombinationId && generatedResult && !isLoading && !generatedResult.videoUrl;
   const canGenerateSong = currentCombinationId && generatedResult && selectedInstrument && !isGeneratingSong && !generatedSong;
@@ -432,8 +508,11 @@ const App: React.FC = () => {
             isGeneratingSong={isGeneratingSong}
             generatedSong={generatedSong}
             songJobId={songJobId}
+            currentJobId={currentJobId}
             onSongComplete={handleSongComplete}
             onSongError={handleSongError}
+            onVideoComplete={handleVideoComplete}
+            onVideoError={handleVideoError}
             onRandomizeInstrument={handleRandomize}
             canvasData={canvasData}
             onCanvasUpdate={handleCanvasUpdate}

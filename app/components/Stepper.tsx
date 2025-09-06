@@ -44,8 +44,11 @@ interface StepperProps {
   isGeneratingSong: boolean;
   generatedSong: GeneratedSong | null;
   songJobId: string | null;
+  currentJobId: string | null;
   onSongComplete: (song: GeneratedSong) => void;
   onSongError: (error: string) => void;
+  onVideoComplete: (result: any) => void;
+  onVideoError: (error: string) => void;
   onRandomizeInstrument?: () => void;
   canvasData?: CanvasElement[];
   onCanvasUpdate?: (canvasData: CanvasElement[]) => void;
@@ -72,8 +75,11 @@ const Stepper: React.FC<StepperProps> = ({
   isGeneratingSong,
   generatedSong,
   songJobId,
+  currentJobId,
   onSongComplete,
   onSongError,
+  onVideoComplete,
+  onVideoError,
   onRandomizeInstrument,
   canvasData,
   onCanvasUpdate,
@@ -99,18 +105,12 @@ const Stepper: React.FC<StepperProps> = ({
     },
     {
       id: 4,
-      title: "Generate Video",
-      icon: "🎬",
-      description: "Make it move!"
+      title: "Generate Video & Song",
+      icon: "🎬🎶",
+      description: "Create video and music simultaneously"
     },
     {
       id: 5,
-      title: "Generate Song",
-      icon: "🎶",
-      description: "Create music from image"
-    },
-    {
-      id: 6,
       title: "Complete!",
       icon: "✨",
       description: "Your creation is ready"
@@ -123,8 +123,7 @@ const Stepper: React.FC<StepperProps> = ({
       case 2: return selectedInstrument !== null;
       case 3: return selectedInstrument !== null && userPhoto !== null;
       case 4: return generatedResult !== null;
-      case 5: return generatedResult?.videoUrl !== undefined;
-      case 6: return generatedSong !== null;
+      case 5: return (generatedResult?.videoUrl !== undefined) && (generatedSong !== null);
       default: return false;
     }
   };
@@ -134,8 +133,7 @@ const Stepper: React.FC<StepperProps> = ({
       case 1: return selectedInstrument !== null;
       case 2: return userPhoto !== null;
       case 3: return generatedResult !== null;
-      case 4: return generatedResult?.videoUrl !== undefined;
-      case 5: return generatedSong !== null;
+      case 4: return (generatedResult?.videoUrl !== undefined) && (generatedSong !== null);
       default: return false;
     }
   };
@@ -145,7 +143,7 @@ const Stepper: React.FC<StepperProps> = ({
   };
 
   const handleNext = () => {
-    if (canGoNext() && currentStep < 6) {
+    if (canGoNext() && currentStep < 5) {
       onStepChange(currentStep + 1);
     }
   };
@@ -321,39 +319,13 @@ const Stepper: React.FC<StepperProps> = ({
           <div className="space-y-8">
             <div className="text-center">
               <h2 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-300 text-transparent bg-clip-text mb-4">
-                🎬 Generate Animated Video
+                🎬🎶 Generate Video & Song
               </h2>
               <p className="text-slate-300 text-lg mb-2">
-                Transform your thumbnail into a dynamic music video
+                Creating your animated music video and custom song simultaneously
               </p>
               <p className="text-slate-400 text-sm">
-                AI will add motion and bring your music video to life
-              </p>
-            </div>
-            
-            {generatedResult && (
-              <ResultDisplay 
-                result={generatedResult} 
-                onGenerateVideo={onGenerateVideo}
-                canGenerateVideo={canGenerateVideo}
-                isGeneratingVideo={isGeneratingVideo}
-              />
-            )}
-          </div>
-        );
-
-      case 5:
-        return (
-          <div className="space-y-8">
-            <div className="text-center">
-              <h2 className="text-3xl font-bold bg-gradient-to-r from-teal-300 to-purple-300 text-transparent bg-clip-text mb-4">
-                🎶 Generate Song from Image
-              </h2>
-              <p className="text-slate-300 text-lg mb-2">
-                Create a custom song inspired by your music video image
-              </p>
-              <p className="text-slate-400 text-sm">
-                AI will analyze the image and generate lyrics and music
+                AI is analyzing your image to create both video and music
               </p>
             </div>
             
@@ -370,39 +342,53 @@ const Stepper: React.FC<StepperProps> = ({
                   </div>
                 </div>
 
+                {/* Video Generation Progress */}
+                {isGeneratingVideo && currentJobId && (
+                  <div className="bg-slate-800/50 rounded-lg p-6">
+                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
+                      🎬 Video Generation
+                    </h3>
+                    <SongProgress 
+                      jobId={currentJobId}
+                      onComplete={onVideoComplete}
+                      onError={onVideoError}
+                    />
+                  </div>
+                )}
+
+                {/* Song Generation Progress */}
                 {isGeneratingSong && songJobId && (
-                  <SongProgress 
-                    jobId={songJobId}
-                    onComplete={onSongComplete}
-                    onError={onSongError}
-                  />
+                  <div className="bg-slate-800/50 rounded-lg p-6">
+                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
+                      🎶 Song Generation
+                    </h3>
+                    <SongProgress 
+                      jobId={songJobId}
+                      onComplete={onSongComplete}
+                      onError={onSongError}
+                    />
+                  </div>
                 )}
 
-                {generatedSong && (
-                  <SongDisplay 
-                    song={generatedSong}
-                  />
-                )}
-
-                {!isGeneratingSong && !generatedSong && (
-                  <div className="text-center">
-                    <button
-                      onClick={onGenerateSong}
-                      disabled={!canGenerateSong}
-                      className={`px-8 py-4 rounded-lg font-semibold text-lg transition-all duration-300 ${
-                        canGenerateSong
-                          ? 'bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-700 hover:to-pink-700 text-white shadow-lg hover:shadow-xl transform hover:scale-105'
-                          : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <MusicIcon className="w-6 h-6 inline mr-2" />
-                      Generate Song
-                    </button>
-                    {!canGenerateSong && (
-                      <p className="text-slate-400 text-sm mt-2">
-                        Complete video generation first
+                {/* Show results when both are complete */}
+                {generatedResult?.videoUrl && generatedSong && (
+                  <div className="space-y-6">
+                    <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                      <p className="text-green-700 text-center font-semibold">
+                        🎉 Both video and song are ready!
                       </p>
-                    )}
+                    </div>
+                    
+                    <ResultDisplay 
+                      result={generatedResult} 
+                      onGenerateVideo={onGenerateVideo}
+                      canGenerateVideo={false}
+                      isGeneratingVideo={false}
+                    />
+                    
+                    <SongDisplay 
+                      song={generatedSong}
+                    />
                   </div>
                 )}
               </div>
@@ -410,7 +396,7 @@ const Stepper: React.FC<StepperProps> = ({
           </div>
         );
 
-      case 6:
+      case 5:
         return (
           <div className="space-y-8">
             <div className="text-center">
