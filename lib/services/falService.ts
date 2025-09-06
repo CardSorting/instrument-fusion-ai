@@ -64,14 +64,12 @@ export const generateMusicVideoThumbnail = async (
     console.log("User photo length:", userPhoto.length);
 
     // Create the prompt for image editing
-    const prompt = `Create an exciting music video thumbnail featuring the person from the user photo playing a ${instrument.name}. 
-                   The scene should be dynamic and energetic, like a professional music video.
-                   The person should be in an expressive, engaging pose while playing the instrument.
-                   Use dramatic lighting, vibrant colors, and a concert-like atmosphere.
-                   The background should be visually striking - think concert stage, studio with neon lights, or outdoor performance venue.
-                   The image should capture the energy and passion of live music performance.
-                   Make it look like a thumbnail for a viral music video on social media.
-                   High quality, photorealistic, and visually stunning.`;
+    const prompt = `Show the person from the user photo playing a ${instrument.name}. 
+                   Keep the person's appearance, pose, and expression exactly as they appear in the original photo.
+                   Simply add the ${instrument.name} to their hands/position as if they are naturally playing it.
+                   Maintain the original lighting, background, and overall composition.
+                   Make minimal changes - just integrate the instrument naturally into the existing scene.
+                   Preserve the original photo's style and atmosphere.`;
 
     // Convert base64 data to proper data URI format for FAL AI
     const imageDataUri = `data:image/png;base64,${userPhoto}`;
