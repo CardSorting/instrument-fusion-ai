@@ -105,13 +105,24 @@ const HistoryDisplay: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <span className="text-2xl">{combo.instrument1_emoji}</span>
                   <span className="font-medium">{combo.instrument1_name}</span>
-                  <span className="text-slate-400">+</span>
-                  <span className="text-2xl">{combo.instrument2_emoji}</span>
-                  <span className="font-medium">{combo.instrument2_name}</span>
+                  {combo.instrument2_name !== 'Music Video' && (
+                    <>
+                      <span className="text-slate-400">+</span>
+                      <span className="text-2xl">{combo.instrument2_emoji}</span>
+                      <span className="font-medium">{combo.instrument2_name}</span>
+                    </>
+                  )}
                 </div>
                 <div className="flex-1"></div>
-                <div className="text-xs text-slate-400">
-                  {new Date(combo.created_at).toLocaleDateString()}
+                <div className="flex items-center gap-2">
+                  {combo.generated_video && (
+                    <span className="text-xs bg-green-500/20 text-green-400 px-2 py-1 rounded">
+                      🎬 Video
+                    </span>
+                  )}
+                  <div className="text-xs text-slate-400">
+                    {new Date(combo.created_at).toLocaleDateString()}
+                  </div>
                 </div>
               </div>
             ))}

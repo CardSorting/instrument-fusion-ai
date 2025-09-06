@@ -18,9 +18,17 @@ export function initializeDatabase() {
       instrument2_category TEXT NOT NULL,
       generated_text TEXT NOT NULL,
       generated_image TEXT NOT NULL,
+      generated_video TEXT,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Add video column if it doesn't exist (migration)
+  try {
+    db.exec(`ALTER TABLE combinations ADD COLUMN generated_video TEXT`);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
 
   // Table for user preferences (for future features)
   db.exec(`

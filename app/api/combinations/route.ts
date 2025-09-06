@@ -4,6 +4,7 @@ import { fal } from "@fal-ai/client";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import db from '@/lib/database';
+import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from '@/lib/services/storageService';
 import type { Instrument, SavedCombination, GeneratedResult } from '@/lib/types';
 
 // Configure FAL
@@ -209,23 +210,34 @@ const generateMusicVideo = async (
       throw new Error("API did not return valid text description.");
     }
 
+    // Upload thumbnail to B2
+    console.log('Uploading thumbnail to B2...');
+    const thumbnailFileName = generateFileName('thumbnail', 'png');
+    const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImage, thumbnailFileName);
+
     // Generate video with sound effects
     console.log('Generating video with sound effects...');
-    let videoUrl: string | undefined;
+    let videoB2Url: string | undefined;
     try {
       const video = await generateVideo(thumbnailImage, generatedText);
-      videoUrl = await generateSoundEffect(video, generatedText);
-      console.log('Video generation complete!');
+      const videoWithSound = await generateSoundEffect(video, generatedText);
+      
+      // Upload video to B2
+      console.log('Uploading video to B2...');
+      const videoFileName = generateFileName('video', 'mp4');
+      videoB2Url = await downloadAndUploadToB2(videoWithSound, videoFileName, 'video/mp4');
+      
+      console.log('Video generation and upload complete!');
     } catch (videoError) {
       console.warn('Video generation failed, continuing with thumbnail only:', videoError);
       // Continue without video if generation fails
     }
 
     return {
-      image: thumbnailImage,
+      image: thumbnailB2Url,
       text: generatedText,
       userPhoto,
-      videoUrl,
+      videoUrl: videoB2Url,
     };
   } catch (error) {
     console.error('Error in generateMusicVideo:', error);
@@ -260,11 +272,24 @@ const generateMusicVideo = async (
     
     const imageUrl = `data:image/png;base64,${imagePart.inlineData.data}`;
 
-    return {
-      image: imageUrl,
-      text: generatedText,
-      userPhoto,
-    };
+    // Upload fallback image to B2
+    try {
+      const fallbackFileName = generateFileName('fallback', 'png');
+      const fallbackB2Url = await uploadBase64ImageToB2(imageUrl, fallbackFileName);
+      
+      return {
+        image: fallbackB2Url,
+        text: generatedText,
+        userPhoto,
+      };
+    } catch (uploadError) {
+      console.warn('Failed to upload fallback image to B2, using base64:', uploadError);
+      return {
+        image: imageUrl,
+        text: generatedText,
+        userPhoto,
+      };
+    }
   }
 };
 
@@ -318,14 +343,14 @@ export async function POST(request: NextRequest) {
       INSERT INTO combinations (
         instrument1_name, instrument1_emoji, instrument1_category,
         instrument2_name, instrument2_emoji, instrument2_category,
-        generated_text, generated_image
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        generated_text, generated_image, generated_video
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
       instrument.name, instrument.emoji, instrument.category,
       'Music Video', '🎬', 'Video',
-      result.text, result.image
+      result.text, result.image, result.videoUrl || null
     );
 
     // Update usage stats

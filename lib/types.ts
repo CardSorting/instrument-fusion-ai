@@ -26,6 +26,7 @@ export interface SavedCombination {
   instrument2_category: string;
   generated_text: string;
   generated_image: string;
+  generated_video?: string;
   created_at: string;
 }
 

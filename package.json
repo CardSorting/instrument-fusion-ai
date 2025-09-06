@@ -11,6 +11,7 @@
   "dependencies": {
     "@fal-ai/client": "^1.6.2",
     "@google/genai": "^1.17.0",
+    "backblaze-b2": "^1.7.1",
     "better-sqlite3": "^12.2.0",
     "dotenv": "^17.2.2",
     "next": "^15.5.2",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.16",
+    "@types/backblaze-b2": "^1.5.6",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.14.0",
     "@types/react": "^19.1.12",
