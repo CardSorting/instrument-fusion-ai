@@ -1,12 +1,15 @@
 import React from 'react';
 import type { GeneratedResult } from '@/lib/types';
-import { VideoCameraIcon } from './icons';
+import { VideoCameraIcon, SparklesIcon } from './icons';
 
 interface ResultDisplayProps {
   result: GeneratedResult;
+  onGenerateVideo?: () => void;
+  canGenerateVideo?: boolean;
+  isGeneratingVideo?: boolean;
 }
 
-const ResultDisplay: React.FC<ResultDisplayProps> = ({ result }) => {
+const ResultDisplay: React.FC<ResultDisplayProps> = ({ result, onGenerateVideo, canGenerateVideo, isGeneratingVideo }) => {
   const parts = result.text.split('\n').filter(p => p.trim() !== '');
   const title = parts[0] || "Your Music Video";
   const description = parts.slice(1).join('\n');
@@ -30,13 +33,29 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({ result }) => {
                 />
             </div>
         ) : (
-            <div className="w-full max-w-md">
+            <div className="w-full max-w-md space-y-4">
                 <img 
                     src={result.image} 
                     alt="Music Video Thumbnail" 
                     className="w-full rounded-lg shadow-2xl shadow-teal-500/30"
                 />
-                <p className="text-slate-400 mt-2 text-sm">Video generation in progress...</p>
+                {!result.videoUrl && onGenerateVideo && (
+                  <button 
+                    onClick={onGenerateVideo}
+                    disabled={!canGenerateVideo || isGeneratingVideo}
+                    className={`w-full px-6 py-3 font-semibold rounded-lg transition-all duration-300 ease-in-out flex items-center justify-center gap-2 ${
+                      canGenerateVideo && !isGeneratingVideo
+                        ? 'bg-purple-500 hover:bg-purple-400 text-white shadow-lg hover:shadow-purple-500/50 transform hover:scale-105' 
+                        : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <SparklesIcon className="w-5 h-5" />
+                    {isGeneratingVideo ? 'Generating Video...' : 'Generate Video from Thumbnail'}
+                  </button>
+                )}
+                {result.videoUrl && (
+                  <p className="text-green-400 text-sm text-center">✅ Video generated successfully!</p>
+                )}
             </div>
         )}
 

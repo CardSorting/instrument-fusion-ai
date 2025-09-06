@@ -104,7 +104,7 @@ const generateSoundEffect = async (videoUrl: string, description: string): Promi
   return videoWithSound;
 };
 
-const generateMusicVideo = async (
+const generateMusicVideoThumbnailOnly = async (
   instrument: Instrument, 
   userPhoto?: string
 ): Promise<GeneratedResult> => {
@@ -126,32 +126,14 @@ const generateMusicVideo = async (
     const thumbnailFileName = generateFileName('thumbnail', 'png');
     const thumbnailB2Url = await uploadBase64ImageToB2(thumbnailImageUrl, thumbnailFileName);
 
-    // Generate video with sound effects
-    console.log('Generating video with sound effects...');
-    let videoB2Url: string | undefined;
-    try {
-      const video = await generateVideo(thumbnailImageUrl, generatedText);
-      const videoWithSound = await generateSoundEffect(video, generatedText);
-      
-      // Upload video to B2
-      console.log('Uploading video to B2...');
-      const videoFileName = generateFileName('video', 'mp4');
-      videoB2Url = await downloadAndUploadToB2(videoWithSound, videoFileName, 'video/mp4');
-      
-      console.log('Video generation and upload complete!');
-    } catch (videoError) {
-      console.warn('Video generation failed, continuing with thumbnail only:', videoError);
-      // Continue without video if generation fails
-    }
-
     return {
       image: thumbnailB2Url,
       text: generatedText,
       userPhoto,
-      videoUrl: videoB2Url,
+      videoUrl: undefined, // No video generated yet
     };
   } catch (error) {
-    console.error('Error in generateMusicVideo:', error);
+    console.error('Error in generateMusicVideoThumbnailOnly:', error);
     throw error;
   }
 };
@@ -198,37 +180,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Start the music video workflow using job queues
-    const jobId = await startMusicVideoWorkflow(instrument, userPhoto);
+    // Generate thumbnail and text immediately
+    const result = await generateMusicVideoThumbnailOnly(instrument, userPhoto);
 
-    // Generate text description immediately using FAL AI
-    const generatedText = await generateMusicVideoDescription(instrument);
-
-    // Save to database with job ID
+    // Save to database
     const stmt = db.prepare(`
       INSERT INTO combinations (
         instrument1_name, instrument1_emoji, instrument1_category,
         instrument2_name, instrument2_emoji, instrument2_category,
-        generated_text, generated_image, generated_video, job_id
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        generated_text, generated_image, generated_video
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
       instrument.name, instrument.emoji, instrument.category,
       'Music Video', '🎬', 'Video',
-      generatedText, null, null, jobId // Will be updated when job completes
+      result.text, result.image, null
     );
 
     // Update usage stats
     updateUsageStats(instrument.name);
 
-    // Return the job ID for tracking
+    // Return the result immediately
     return NextResponse.json({
       id: info.lastInsertRowid,
-      jobId,
-      text: generatedText,
+      image: result.image,
+      text: result.text,
+      userPhoto: result.userPhoto,
       instrument,
-      status: 'processing'
+      status: 'thumbnail_complete'
     });
 
   } catch (error) {

@@ -59,6 +59,12 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   handler satisfies RouteHandlerConfig<"/api/combinations">
 }
 
+// Validate ../../app/api/generate-video/route.ts
+{
+  const handler = {} as typeof import("../../app/api/generate-video/route.js")
+  handler satisfies RouteHandlerConfig<"/api/generate-video">
+}
+
 // Validate ../../app/api/history/route.ts
 {
   const handler = {} as typeof import("../../app/api/history/route.js")

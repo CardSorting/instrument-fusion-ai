@@ -21,12 +21,14 @@ export interface GenerateThumbnailJob {
 }
 
 export interface GenerateVideoJob {
+  combinationId: number;
   thumbnailUrl: string;
   description: string;
   jobId: string;
 }
 
 export interface GenerateSoundJob {
+  combinationId: number;
   videoUrl: string;
   description: string;
   jobId: string;
@@ -95,7 +97,7 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
 
 // Video generation worker
 const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideoJob>) => {
-  const { thumbnailUrl, description, jobId } = job.data;
+  const { combinationId, thumbnailUrl, description, jobId } = job.data;
   
   try {
     updateJobProgress(jobId, 'processing', 10, 'Starting video generation...');
@@ -139,7 +141,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
 
 // Sound generation worker
 const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSoundJob>) => {
-  const { videoUrl, description, jobId } = job.data;
+  const { combinationId, videoUrl, description, jobId } = job.data;
   
   try {
     updateJobProgress(jobId, 'processing', 10, 'Starting sound effect generation...');
@@ -184,28 +186,15 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
   }
 }, { connection: redis });
 
-// Add event listeners to chain jobs
-thumbnailWorker.on('completed', async (job, result) => {
-  const { jobId, instrument } = job.data;
-  
-  try {
-    // Start video generation
-    await videoQueue.add('generate-video', {
-      thumbnailUrl: result.thumbnailUrl,
-      description: `Music video featuring ${instrument.name}`,
-      jobId,
-    });
-  } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Failed to start video generation: ${error}`);
-  }
-});
+// Add event listeners to chain jobs (removed automatic chaining)
 
 videoWorker.on('completed', async (job, result) => {
-  const { jobId, description } = job.data;
+  const { jobId, combinationId, description } = job.data;
   
   try {
     // Start sound generation
     await soundQueue.add('generate-sound', {
+      combinationId,
       videoUrl: result.videoUrl,
       description,
       jobId,
@@ -216,24 +205,19 @@ videoWorker.on('completed', async (job, result) => {
 });
 
 soundWorker.on('completed', async (job, result) => {
-  const { jobId } = job.data;
+  const { jobId, combinationId } = job.data;
   
   try {
-    // Get thumbnail URL from database
-    const stmt = db.prepare(`SELECT generated_image FROM combinations WHERE job_id = ?`);
-    const row = stmt.get(jobId) as { generated_image: string } | undefined;
-    
     const finalResult = {
-      thumbnailUrl: row?.generated_image || '',
       videoUrl: result.finalVideoUrl,
     };
     
-    updateJobProgress(jobId, 'completed', 100, 'Music video workflow complete!', finalResult);
+    updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
     
     // Update database with final results
-    await handleJobCompletion(jobId, finalResult);
+    await handleVideoCompletion(combinationId, finalResult);
   } catch (error) {
-    updateJobProgress(jobId, 'failed', 0, `Failed to complete workflow: ${error}`);
+    updateJobProgress(jobId, 'failed', 0, `Failed to complete video generation: ${error}`);
   }
 });
 
@@ -270,7 +254,24 @@ const handleJobCompletion = async (jobId: string, result: any) => {
   }
 };
 
-// Main workflow function
+// Video completion handler
+const handleVideoCompletion = async (combinationId: number, result: any) => {
+  try {
+    // Update database with video URL
+    const stmt = db.prepare(`
+      UPDATE combinations 
+      SET generated_video = ?
+      WHERE id = ?
+    `);
+    
+    stmt.run(result.videoUrl, combinationId);
+    console.log(`Database updated for combination ${combinationId} with video`);
+  } catch (error) {
+    console.error(`Failed to update database for combination ${combinationId}:`, error);
+  }
+};
+
+// Main workflow function (deprecated - now using immediate thumbnail generation)
 export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto: string): Promise<string> => {
   const jobId = `music-video-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
   
@@ -287,6 +288,28 @@ export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto:
     return jobId;
   } catch (error) {
     updateJobProgress(jobId, 'failed', 0, `Workflow failed: ${error}`);
+    throw error;
+  }
+};
+
+// Video generation workflow function
+export const startVideoGenerationWorkflow = async (combinationId: number, imageUrl: string, description: string): Promise<string> => {
+  const jobId = `video-generation-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+  
+  updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
+  
+  try {
+    // Step 1: Generate video
+    await videoQueue.add('generate-video', {
+      combinationId,
+      thumbnailUrl: imageUrl,
+      description,
+      jobId,
+    });
+    
+    return jobId;
+  } catch (error) {
+    updateJobProgress(jobId, 'failed', 0, `Video generation workflow failed: ${error}`);
     throw error;
   }
 };

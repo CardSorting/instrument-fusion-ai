@@ -20,6 +20,7 @@ const App: React.FC = () => {
   const [userPhoto, setUserPhoto] = useState<string | null>(null);
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [jobProgress, setJobProgress] = useState<any>(null);
+  const [currentCombinationId, setCurrentCombinationId] = useState<number | null>(null);
 
   // Poll for job progress
   useEffect(() => {
@@ -33,16 +34,14 @@ const App: React.FC = () => {
           setJobProgress(progress);
           
           if (progress.status === 'completed' && progress.result) {
-            setGeneratedResult({
-              image: progress.result.thumbnailUrl,
-              text: generatedResult?.text || '',
-              userPhoto: userPhoto || undefined,
+            setGeneratedResult(prev => prev ? {
+              ...prev,
               videoUrl: progress.result.videoUrl,
-            });
+            } : null);
             setIsLoading(false);
             setCurrentJobId(null);
           } else if (progress.status === 'failed') {
-            setError(progress.error || 'Job failed');
+            setError(progress.error || 'Video generation failed');
             setIsLoading(false);
             setCurrentJobId(null);
           }
@@ -75,6 +74,7 @@ const App: React.FC = () => {
     setUserPhoto(null);
     setCurrentJobId(null);
     setJobProgress(null);
+    setCurrentCombinationId(null);
   };
 
   const handleRandomize = () => {
@@ -89,7 +89,7 @@ const App: React.FC = () => {
     setError(null);
   };
 
-  const handleGenerateVideo = useCallback(async () => {
+  const handleGenerateThumbnail = useCallback(async () => {
     if (!selectedInstrument) {
       setError("Please select an instrument to create a music video.");
       return;
@@ -119,29 +119,70 @@ const App: React.FC = () => {
 
       if (!response.ok) {
         const errorData = await response.json();
-        throw new Error(errorData.error || 'Failed to create music video');
+        throw new Error(errorData.error || 'Failed to create music video thumbnail');
       }
 
       const result = await response.json();
       
-      // Set initial result with text only
+      // Set result with thumbnail
       setGeneratedResult({
-        image: '',
+        image: result.image,
         text: result.text,
         userPhoto: result.userPhoto,
         videoUrl: undefined,
       });
       
-      // Start tracking the job
-      setCurrentJobId(result.jobId);
+      // Store combination ID for video generation
+      setCurrentCombinationId(result.id);
+      setIsLoading(false);
     } catch (err) {
       console.error(err);
-      setError("Failed to create your music video. The AI might be resting. Please try again later.");
+      setError("Failed to create your music video thumbnail. The AI might be resting. Please try again later.");
       setIsLoading(false);
     }
   }, [selectedInstrument, userPhoto]);
 
-  const canGenerateVideo = selectedInstrument && userPhoto && !isLoading;
+  const handleGenerateVideo = useCallback(async () => {
+    if (!currentCombinationId || !generatedResult) {
+      setError("Please generate a thumbnail first.");
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setJobProgress(null);
+
+    try {
+      const response = await fetch('/api/generate-video', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          combinationId: currentCombinationId,
+          imageUrl: generatedResult.image,
+          description: generatedResult.text,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to generate video');
+      }
+
+      const result = await response.json();
+      
+      // Start tracking the video generation job
+      setCurrentJobId(result.jobId);
+    } catch (err) {
+      console.error(err);
+      setError("Failed to generate video. Please try again later.");
+      setIsLoading(false);
+    }
+  }, [currentCombinationId, generatedResult]);
+
+  const canGenerateThumbnail = selectedInstrument && userPhoto && !isLoading;
+  const canGenerateVideo = currentCombinationId && generatedResult && !isLoading && !generatedResult.videoUrl;
 
   return (
     <div className="min-h-screen bg-slate-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8">
@@ -172,18 +213,33 @@ const App: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-center space-x-4 my-6">
-              <button 
-                onClick={handleGenerateVideo}
-                disabled={!canGenerateVideo}
-                className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
-                  canGenerateVideo 
-                    ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-lg hover:shadow-teal-500/50 transform hover:scale-105' 
-                    : 'bg-slate-600 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <SparklesIcon className="w-5 h-5" />
-                Generate Music Video
-              </button>
+              {!generatedResult ? (
+                <button 
+                  onClick={handleGenerateThumbnail}
+                  disabled={!canGenerateThumbnail}
+                  className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
+                    canGenerateThumbnail 
+                      ? 'bg-teal-500 hover:bg-teal-400 text-white shadow-lg hover:shadow-teal-500/50 transform hover:scale-105' 
+                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <SparklesIcon className="w-5 h-5" />
+                  Generate Thumbnail
+                </button>
+              ) : (
+                <button 
+                  onClick={handleGenerateVideo}
+                  disabled={!canGenerateVideo}
+                  className={`px-8 py-3 text-lg font-semibold rounded-full transition-all duration-300 ease-in-out flex items-center gap-2 ${
+                    canGenerateVideo 
+                      ? 'bg-purple-500 hover:bg-purple-400 text-white shadow-lg hover:shadow-purple-500/50 transform hover:scale-105' 
+                      : 'bg-slate-600 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <SparklesIcon className="w-5 h-5" />
+                  Generate Video
+                </button>
+              )}
               <button
                 onClick={handleRandomize}
                 disabled={isLoading}
@@ -207,7 +263,14 @@ const App: React.FC = () => {
             {jobProgress && <JobProgress progress={jobProgress} />}
             {isLoading && !jobProgress && <Loader />}
             {error && <p className="text-center text-red-400 mt-4 bg-red-900/50 p-3 rounded-lg">{error}</p>}
-            {generatedResult && !jobProgress && <ResultDisplay result={generatedResult} />}
+            {generatedResult && !jobProgress && (
+              <ResultDisplay 
+                result={generatedResult} 
+                onGenerateVideo={handleGenerateVideo}
+                canGenerateVideo={Boolean(canGenerateVideo)}
+                isGeneratingVideo={Boolean(isLoading && currentJobId !== null)}
+              />
+            )}
 
             {!generatedResult && !isLoading && (
               <>
@@ -230,7 +293,7 @@ const App: React.FC = () => {
         <HistoryDisplay />
         
         <footer className="text-center mt-8 text-slate-500 text-sm">
-          <p>Powered by Google Gemini. Created with passion by a world-class React engineer.</p>
+          <p>Powered by FAL AI. Created with passion by a world-class React engineer.</p>
         </footer>
       </div>
     </div>
