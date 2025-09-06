@@ -8,30 +8,83 @@ import { generateMusicVideoThumbnail } from './falService';
 import db from '../database';
 import type { Instrument } from '../types';
 
-// Redis connection (internal) - with authentication support
-const redisConfig: any = {
-  maxRetriesPerRequest: null, // Required by BullMQ
-  enableReadyCheck: true,
-  lazyConnect: true,
-  connectTimeout: 10000,
-  commandTimeout: 5000,
-};
+// Redis abstraction layer to hide Redis instance
+class RedisService {
+  private redis: IORedis;
+  private isConnected: boolean = false;
 
-// The REDIS_URL already includes authentication, so we don't need to add password separately
-const redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', redisConfig);
+  constructor() {
+    const redisConfig: any = {
+      maxRetriesPerRequest: null, // Required by BullMQ
+      enableReadyCheck: true,
+      lazyConnect: true,
+      connectTimeout: 30000, // Increased from 10s to 30s
+      commandTimeout: 15000, // Increased from 5s to 15s
+      retryDelayOnFailover: 100,
+      retryDelayOnClusterDown: 300,
+      enableOfflineQueue: false,
+    };
 
-// Redis connection error handling
-redis.on('error', (error) => {
-  console.error('Redis connection error:', error);
-});
+    this.redis = new IORedis(process.env.REDIS_URL || 'redis://localhost:6379', redisConfig);
+    this.setupEventHandlers();
+  }
 
-redis.on('connect', () => {
-  console.log('Redis connected successfully');
-});
+  private setupEventHandlers() {
+    this.redis.on('error', (error) => {
+      console.error('Redis connection error:', error);
+      this.isConnected = false;
+    });
 
-redis.on('ready', () => {
-  console.log('Redis ready for operations');
-});
+    this.redis.on('connect', () => {
+      console.log('Redis connected successfully');
+      this.isConnected = true;
+    });
+
+    this.redis.on('ready', () => {
+      console.log('Redis ready for operations');
+      this.isConnected = true;
+    });
+
+    this.redis.on('close', () => {
+      console.log('Redis connection closed');
+      this.isConnected = false;
+    });
+  }
+
+  async ping(): Promise<string> {
+    return await this.redis.ping();
+  }
+
+  async setex(key: string, seconds: number, value: string): Promise<string> {
+    return await this.redis.setex(key, seconds, value);
+  }
+
+  async get(key: string): Promise<string | null> {
+    return await this.redis.get(key);
+  }
+
+  async del(key: string): Promise<number> {
+    return await this.redis.del(key);
+  }
+
+  getConnection(): IORedis {
+    return this.redis;
+  }
+
+  isAvailable(): boolean {
+    return this.isConnected;
+  }
+
+  async disconnect(): Promise<void> {
+    await this.redis.disconnect();
+  }
+}
+
+// Create Redis service instance
+const redisService = new RedisService();
+const redis = redisService.getConnection();
+
+// Redis connection is now handled by RedisService class
 
 // Configure FAL
 const FAL_KEY = process.env.FAL_KEY;
@@ -79,7 +132,10 @@ const getJobProgressKey = (jobId: string): string => `${JOB_PROGRESS_KEY_PREFIX}
 // Check if Redis is available
 const isRedisAvailable = async (): Promise<boolean> => {
   try {
-    await redis.ping();
+    if (!redisService.isAvailable()) {
+      return false;
+    }
+    await redisService.ping();
     return true;
   } catch (error) {
     console.warn('Redis not available, using fallback storage:', error);
@@ -149,14 +205,28 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
     }
 
     await updateJobProgress(jobId, 'processing', 30, 'Generating video with FAL...');
+    
+    // Validate thumbnail URL
+    if (!thumbnailUrl || typeof thumbnailUrl !== 'string') {
+      throw new Error("Invalid thumbnail URL provided for video generation");
+    }
+    
+    // Ensure the URL is accessible
+    if (!thumbnailUrl.startsWith('http')) {
+      throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
+    }
+    
+    console.log(`Generating video with thumbnail URL: ${thumbnailUrl}`);
+    
     const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
       input: {
-        prompt: `Bring this musician to life in a dynamic performance video.`,
+        prompt: `Bring this musician to life in a dynamic performance video. Show them playing their instrument with energy and passion.`,
         image_url: thumbnailUrl,
         aspect_ratio: "16:9",
         resolution: "720p",
         duration: "5",
         camera_movement: "zoom_in",
+        negative_prompt: "blurry, low quality, low resolution, pixelated, noisy, grainy, out of focus, poorly lit, poorly exposed, poorly composed, poorly framed, poorly cropped, poorly color corrected, poorly color graded",
       },
       logs: true,
       onQueueUpdate: (update) => {
@@ -168,13 +238,30 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
 
     const videoUrl = result?.data?.video?.url;
     if (!videoUrl) {
+      console.error('Video generation result:', JSON.stringify(result, null, 2));
       throw new Error("Failed to generate video. The API did not return a video URL.");
     }
 
+    console.log(`Video generated successfully: ${videoUrl}`);
     await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!');
     
     return { videoUrl };
   } catch (error) {
+    console.error(`Video generation failed for job ${jobId}:`, error);
+    
+    // Log detailed error information for debugging
+    if (error && typeof error === 'object') {
+      if ('body' in error) {
+        console.error('FAL AI Error Details:', JSON.stringify(error.body, null, 2));
+      }
+      if ('message' in error) {
+        console.error('Error message:', error.message);
+      }
+      if ('status' in error) {
+        console.error('Error status:', error.status);
+      }
+    }
+    
     await updateJobProgress(jobId, 'failed', 0, `Video generation failed: ${error}`);
     throw error;
   }
@@ -193,6 +280,19 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
     }
 
     await updateJobProgress(jobId, 'processing', 30, 'Adding sound effects with FAL...');
+    
+    // Validate video URL
+    if (!videoUrl || typeof videoUrl !== 'string') {
+      throw new Error("Invalid video URL provided for sound generation");
+    }
+    
+    // Ensure the URL is accessible
+    if (!videoUrl.startsWith('http')) {
+      throw new Error("Video URL must be a valid HTTP/HTTPS URL");
+    }
+    
+    console.log(`Adding sound effects to video URL: ${videoUrl}`);
+    
     const soundPrompt = `Add authentic musical sounds that match this performance. Include the instrument being played, ambient performance sounds, and the energy of a live show.`;
 
     const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
@@ -211,9 +311,11 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
 
     const videoWithSound = result?.data?.video?.url;
     if (!videoWithSound) {
+      console.error('Sound generation result:', JSON.stringify(result, null, 2));
       throw new Error("Failed to generate sound effect. The API did not return a video URL.");
     }
 
+    console.log(`Sound effects added successfully: ${videoWithSound}`);
     await updateJobProgress(jobId, 'processing', 80, 'Uploading final video to storage...');
     const videoFileName = generateFileName('video', 'mp4');
     const finalVideoUrl = await downloadAndUploadToB2(videoWithSound, videoFileName, 'video/mp4');
@@ -222,6 +324,21 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
     
     return { finalVideoUrl };
   } catch (error) {
+    console.error(`Sound generation failed for job ${jobId}:`, error);
+    
+    // Log detailed error information for debugging
+    if (error && typeof error === 'object') {
+      if ('body' in error) {
+        console.error('FAL AI Error Details:', JSON.stringify(error.body, null, 2));
+      }
+      if ('message' in error) {
+        console.error('Error message:', error.message);
+      }
+      if ('status' in error) {
+        console.error('Error status:', error.status);
+      }
+    }
+    
     await updateJobProgress(jobId, 'failed', 0, `Sound generation failed: ${error}`);
     throw error;
   }
@@ -275,7 +392,7 @@ export const updateJobProgress = async (jobId: string, status: JobProgress['stat
   try {
     if (await isRedisAvailable()) {
       const key = getJobProgressKey(jobId);
-      await redis.setex(key, 3600, JSON.stringify(jobProgressData)); // Expire after 1 hour
+      await redisService.setex(key, 3600, JSON.stringify(jobProgressData)); // Expire after 1 hour
       console.log(`Updated job progress for ${jobId}: ${status} - ${message}`);
     } else {
       // Fallback to in-memory storage
@@ -293,7 +410,7 @@ export const getJobProgress = async (jobId: string): Promise<JobProgress | undef
   try {
     if (await isRedisAvailable()) {
       const key = getJobProgressKey(jobId);
-      const data = await redis.get(key);
+      const data = await redisService.get(key);
       
       if (!data) {
         console.log(`No job progress found for ${jobId}`);
@@ -402,5 +519,5 @@ export const cleanup = async () => {
   await thumbnailWorker.close();
   await videoWorker.close();
   await soundWorker.close();
-  await redis.disconnect();
+  await redisService.disconnect();
 };
