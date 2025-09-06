@@ -291,13 +291,26 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
     await updateJobProgress(jobId, 'processing', 50, 'Generating video with FAL...');
     console.log(`Generating video with resized thumbnail URL: ${resizedThumbnailUrl}`);
     
-    const result = await fal.subscribe("fal-ai/decart/lucy-5b/image-to-video", {
+    const result = await fal.subscribe("fal-ai/wan/v2.2-a14b/image-to-video", {
       input: {
         prompt: `Bring this musician to life in a dynamic performance video. Show them playing their instrument with energy and passion.`,
         image_url: resizedThumbnailUrl,
         aspect_ratio: "16:9",
         resolution: "720p",
-        sync_mode: true,
+        num_frames: 81,
+        frames_per_second: 16,
+        num_inference_steps: 27,
+        enable_safety_checker: true,
+        enable_prompt_expansion: false,
+        acceleration: "regular",
+        guidance_scale: 3.5,
+        guidance_scale_2: 3.5,
+        shift: 5,
+        interpolator_model: "film",
+        num_interpolated_frames: 1,
+        adjust_fps_for_interpolation: true,
+        video_quality: "high",
+        video_write_mode: "balanced"
       },
       logs: true,
       onQueueUpdate: (update) => {
@@ -315,13 +328,20 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
 
     console.log(`Video generated successfully: ${videoUrl}`);
     
+    // Upload video to Backblaze B2
+    await updateJobProgress(jobId, 'processing', 80, 'Uploading video to storage...');
+    const videoFileName = generateFileName('video', 'mp4');
+    const finalVideoUrl = await downloadAndUploadToB2(videoUrl, videoFileName, 'video/mp4');
+    
+    console.log(`Video uploaded to B2: ${finalVideoUrl}`);
+    
     // Update database with final result
-    const finalResult = { videoUrl };
+    const finalResult = { videoUrl: finalVideoUrl };
     await handleVideoCompletion(combinationId, finalResult);
     
     await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
     
-    return { videoUrl };
+    return { videoUrl: finalVideoUrl };
   } catch (error) {
     console.error(`Video generation failed for job ${jobId}:`, error);
     
