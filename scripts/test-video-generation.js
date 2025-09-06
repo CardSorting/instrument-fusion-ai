@@ -5,6 +5,9 @@
  * Tests the complete pipeline: thumbnail -> video -> sound effects
  */
 
+// Load environment variables from .env file
+require('dotenv').config();
+
 // Import using dynamic import for TypeScript modules
 async function importQueueService() {
   try {
@@ -21,7 +24,8 @@ async function importQueueService() {
         esModuleInterop: true,
         allowSyntheticDefaultImports: true,
         strict: false,
-        skipLibCheck: true
+        skipLibCheck: true,
+        moduleResolution: 'node'
       }
     });
     return require('../lib/services/queueService.ts');
@@ -30,6 +34,15 @@ async function importQueueService() {
 
 async function testVideoGeneration() {
   console.log('🎬 Starting video generation test...');
+  
+  // Debug: Show Redis URL (without password for security)
+  const redisUrl = process.env.REDIS_URL;
+  if (redisUrl) {
+    const maskedUrl = redisUrl.replace(/:[^:@]+@/, ':***@');
+    console.log(`🔗 Redis URL: ${maskedUrl}`);
+  } else {
+    console.log('⚠️  REDIS_URL not found in environment variables');
+  }
   
   // Import the queue service
   const { startVideoGenerationWorkflow, getJobProgress, cleanup } = await importQueueService();
@@ -126,19 +139,34 @@ async function testVideoGeneration() {
 // Handle graceful shutdown
 process.on('SIGINT', async () => {
   console.log('\n🛑 Received SIGINT, cleaning up...');
-  await cleanup();
+  try {
+    const { cleanup } = await importQueueService();
+    await cleanup();
+  } catch (error) {
+    console.error('Error during cleanup:', error);
+  }
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
   console.log('\n🛑 Received SIGTERM, cleaning up...');
-  await cleanup();
+  try {
+    const { cleanup } = await importQueueService();
+    await cleanup();
+  } catch (error) {
+    console.error('Error during cleanup:', error);
+  }
   process.exit(0);
 });
 
 // Run the test
 testVideoGeneration().catch(async (error) => {
   console.error('💥 Unhandled error:', error);
-  await cleanup();
+  try {
+    const { cleanup } = await importQueueService();
+    await cleanup();
+  } catch (cleanupError) {
+    console.error('Error during cleanup:', cleanupError);
+  }
   process.exit(1);
 });

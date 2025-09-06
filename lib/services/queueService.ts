@@ -3,6 +3,7 @@ import IORedis from 'ioredis';
 import { fal } from "@fal-ai/client";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import sharp from 'sharp';
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from './storageService';
 import { generateMusicVideoThumbnail } from './falService';
 import db from '../database';
@@ -146,7 +147,7 @@ const isRedisAvailable = async (): Promise<boolean> => {
 // Queues
 export const thumbnailQueue = new Queue('thumbnail-generation', { connection: redis });
 export const videoQueue = new Queue('video-generation', { connection: redis });
-export const soundQueue = new Queue('sound-generation', { connection: redis });
+// Sound queue removed - no longer needed
 
 // Helper function to load and convert image to base64
 const loadImageAsBase64 = (imagePath: string): string => {
@@ -163,6 +164,74 @@ const loadImageAsBase64 = (imagePath: string): string => {
   } catch (error) {
     console.warn(`Failed to load image ${imagePath}:`, error);
     throw error;
+  }
+};
+
+// Helper function to resize image to fit FAL AI requirements (max 1920px)
+const resizeImageForFAL = async (imageUrl: string): Promise<string> => {
+  try {
+    console.log(`Resizing image for FAL AI: ${imageUrl}`);
+    
+    // Download the image
+    const response = await fetch(imageUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to download image: ${response.statusText}`);
+    }
+    
+    const imageBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(imageBuffer);
+    
+    // Get image metadata
+    const metadata = await sharp(buffer).metadata();
+    console.log(`Original image dimensions: ${metadata.width}x${metadata.height}`);
+    
+    // Check if resizing is needed
+    const maxDimension = 1920;
+    if (metadata.width && metadata.height && 
+        metadata.width <= maxDimension && metadata.height <= maxDimension) {
+      console.log('Image dimensions are within limits, no resizing needed');
+      return imageUrl;
+    }
+    
+    // Calculate new dimensions while maintaining aspect ratio
+    let newWidth = metadata.width || maxDimension;
+    let newHeight = metadata.height || maxDimension;
+    
+    if (newWidth > maxDimension || newHeight > maxDimension) {
+      const aspectRatio = newWidth / newHeight;
+      if (newWidth > newHeight) {
+        newWidth = maxDimension;
+        newHeight = Math.round(maxDimension / aspectRatio);
+      } else {
+        newHeight = maxDimension;
+        newWidth = Math.round(maxDimension * aspectRatio);
+      }
+    }
+    
+    console.log(`Resizing to: ${newWidth}x${newHeight}`);
+    
+    // Resize the image
+    const resizedBuffer = await sharp(buffer)
+      .resize(newWidth, newHeight, {
+        fit: 'inside',
+        withoutEnlargement: true
+      })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    
+    // Upload resized image to B2
+    const resizedFileName = generateFileName('resized-thumbnail', 'jpg');
+    const resizedUrl = await uploadBase64ImageToB2(
+      resizedBuffer.toString('base64'), 
+      resizedFileName
+    );
+    
+    console.log(`Resized image uploaded: ${resizedUrl}`);
+    return resizedUrl;
+    
+  } catch (error) {
+    console.error('Error resizing image:', error);
+    throw new Error(`Failed to resize image: ${error}`);
   }
 };
 
@@ -204,7 +273,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("FAL_KEY environment variable is not set.");
     }
 
-    await updateJobProgress(jobId, 'processing', 30, 'Generating video with FAL...');
+    await updateJobProgress(jobId, 'processing', 30, 'Resizing image for FAL AI...');
     
     // Validate thumbnail URL
     if (!thumbnailUrl || typeof thumbnailUrl !== 'string') {
@@ -216,17 +285,19 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
       throw new Error("Thumbnail URL must be a valid HTTP/HTTPS URL");
     }
     
-    console.log(`Generating video with thumbnail URL: ${thumbnailUrl}`);
+    // Resize image to fit FAL AI requirements (max 1920px)
+    const resizedThumbnailUrl = await resizeImageForFAL(thumbnailUrl);
     
-    const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
+    await updateJobProgress(jobId, 'processing', 50, 'Generating video with FAL...');
+    console.log(`Generating video with resized thumbnail URL: ${resizedThumbnailUrl}`);
+    
+    const result = await fal.subscribe("fal-ai/decart/lucy-5b/image-to-video", {
       input: {
         prompt: `Bring this musician to life in a dynamic performance video. Show them playing their instrument with energy and passion.`,
-        image_url: thumbnailUrl,
+        image_url: resizedThumbnailUrl,
         aspect_ratio: "16:9",
         resolution: "720p",
-        duration: "5",
-        camera_movement: "zoom_in",
-        negative_prompt: "blurry, low quality, low resolution, pixelated, noisy, grainy, out of focus, poorly lit, poorly exposed, poorly composed, poorly framed, poorly cropped, poorly color corrected, poorly color graded",
+        sync_mode: true,
       },
       logs: true,
       onQueueUpdate: (update) => {
@@ -243,7 +314,12 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
     }
 
     console.log(`Video generated successfully: ${videoUrl}`);
-    await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!');
+    
+    // Update database with final result
+    const finalResult = { videoUrl };
+    await handleVideoCompletion(combinationId, finalResult);
+    
+    await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
     
     return { videoUrl };
   } catch (error) {
@@ -267,116 +343,11 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
   }
 }, { connection: redis });
 
-// Sound generation worker
-const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSoundJob>) => {
-  const { combinationId, videoUrl, jobId } = job.data;
-  
-  try {
-    await updateJobProgress(jobId, 'processing', 10, 'Starting sound effect generation...');
-    
-    const FAL_KEY = process.env.FAL_KEY;
-    if (!FAL_KEY) {
-      throw new Error("FAL_KEY environment variable is not set.");
-    }
-
-    await updateJobProgress(jobId, 'processing', 30, 'Adding sound effects with FAL...');
-    
-    // Validate video URL
-    if (!videoUrl || typeof videoUrl !== 'string') {
-      throw new Error("Invalid video URL provided for sound generation");
-    }
-    
-    // Ensure the URL is accessible
-    if (!videoUrl.startsWith('http')) {
-      throw new Error("Video URL must be a valid HTTP/HTTPS URL");
-    }
-    
-    console.log(`Adding sound effects to video URL: ${videoUrl}`);
-    
-    const soundPrompt = `Add authentic musical sounds that match this performance. Include the instrument being played, ambient performance sounds, and the energy of a live show.`;
-
-    const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
-      input: {
-        video_url: videoUrl,
-        original_sound_switch: false,
-        prompt: soundPrompt,
-      },
-      logs: true,
-      onQueueUpdate: (update) => {
-        if (update.status === "IN_PROGRESS") {
-          update.logs.forEach((log) => console.log(log.message));
-        }
-      },
-    });
-
-    const videoWithSound = result?.data?.video?.url;
-    if (!videoWithSound) {
-      console.error('Sound generation result:', JSON.stringify(result, null, 2));
-      throw new Error("Failed to generate sound effect. The API did not return a video URL.");
-    }
-
-    console.log(`Sound effects added successfully: ${videoWithSound}`);
-    await updateJobProgress(jobId, 'processing', 80, 'Uploading final video to storage...');
-    const videoFileName = generateFileName('video', 'mp4');
-    const finalVideoUrl = await downloadAndUploadToB2(videoWithSound, videoFileName, 'video/mp4');
-
-    await updateJobProgress(jobId, 'completed', 100, 'Sound effects added successfully!');
-    
-    return { finalVideoUrl };
-  } catch (error) {
-    console.error(`Sound generation failed for job ${jobId}:`, error);
-    
-    // Log detailed error information for debugging
-    if (error && typeof error === 'object') {
-      if ('body' in error) {
-        console.error('FAL AI Error Details:', JSON.stringify(error.body, null, 2));
-      }
-      if ('message' in error) {
-        console.error('Error message:', error.message);
-      }
-      if ('status' in error) {
-        console.error('Error status:', error.status);
-      }
-    }
-    
-    await updateJobProgress(jobId, 'failed', 0, `Sound generation failed: ${error}`);
-    throw error;
-  }
-}, { connection: redis });
+// Sound generation worker has been removed - video generation now completes the job directly
 
 // Add event listeners to chain jobs (removed automatic chaining)
 
-videoWorker.on('completed', async (job, result) => {
-  const { jobId, combinationId } = job.data;
-  
-  try {
-    // Start sound generation
-    await soundQueue.add('generate-sound', {
-      combinationId,
-      videoUrl: result.videoUrl,
-      jobId,
-    });
-  } catch (error) {
-    await updateJobProgress(jobId, 'failed', 0, `Failed to start sound generation: ${error}`);
-  }
-});
-
-soundWorker.on('completed', async (job, result) => {
-  const { jobId, combinationId } = job.data;
-  
-  try {
-    const finalResult = {
-      videoUrl: result.finalVideoUrl,
-    };
-    
-    await updateJobProgress(jobId, 'completed', 100, 'Video generation complete!', finalResult);
-    
-    // Update database with final results
-    await handleVideoCompletion(combinationId, finalResult);
-  } catch (error) {
-    await updateJobProgress(jobId, 'failed', 0, `Failed to complete video generation: ${error}`);
-  }
-});
+// Event listeners removed - video generation now completes the job directly
 
 // Job progress management
 export const updateJobProgress = async (jobId: string, status: JobProgress['status'], progress: number, message: string, result?: any, error?: string) => {
@@ -515,9 +486,7 @@ export const startVideoGenerationWorkflow = async (combinationId: number, imageU
 export const cleanup = async () => {
   await thumbnailQueue.close();
   await videoQueue.close();
-  await soundQueue.close();
   await thumbnailWorker.close();
   await videoWorker.close();
-  await soundWorker.close();
   await redisService.disconnect();
 };
