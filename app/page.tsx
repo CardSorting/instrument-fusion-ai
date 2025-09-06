@@ -53,7 +53,7 @@ const App: React.FC = () => {
 
     const interval = setInterval(pollJob, 2000); // Poll every 2 seconds
     return () => clearInterval(interval);
-  }, [currentJobId, generatedResult?.text, userPhoto]);
+  }, [currentJobId, generatedResult?.image, userPhoto]);
 
   const handleSelectInstrument = (instrument: Instrument) => {
     if (isLoading) return;
@@ -161,7 +161,6 @@ const App: React.FC = () => {
         body: JSON.stringify({
           combinationId: currentCombinationId,
           imageUrl: generatedResult.image,
-          description: generatedResult.text,
         }),
       });
 

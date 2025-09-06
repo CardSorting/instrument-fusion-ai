@@ -10,7 +10,7 @@ interface ResultDisplayProps {
 }
 
 const ResultDisplay: React.FC<ResultDisplayProps> = ({ result, onGenerateVideo, canGenerateVideo, isGeneratingVideo }) => {
-  const parts = result.text.split('\n').filter(p => p.trim() !== '');
+  const parts = result.text?.split('\n').filter(p => p.trim() !== '') || [];
   const title = parts[0] || "Your Music Video";
   const description = parts.slice(1).join('\n');
 

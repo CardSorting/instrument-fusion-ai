@@ -362,23 +362,19 @@ export const generateMusicVideoThumbnail = async (
       const config = instrumentConfigs[instrumentName as keyof typeof instrumentConfigs];
       
       if (config) {
-        return `Show the person from the user photo playing a ${instrument.name}. 
-                Keep the person's appearance and facial expression exactly as they appear in the original photo.
-                Have them ${config.posture} with ${config.position}.
-                Create a ${config.atmosphere} that complements the instrument.
-                Maintain the original lighting and background as much as possible.
-                Make the changes look natural and realistic for playing a ${instrument.name}.
-                Preserve the original photo's style while adapting to the instrument's requirements.`;
+        return `Transform this person into a musician playing a ${instrument.name}. 
+                Keep their face and personality exactly the same, but naturally adjust their pose to ${config.posture}.
+                They should look comfortable and authentic while ${config.position}.
+                The setting should feel like a ${config.atmosphere} where this performance would naturally happen.
+                Keep the original photo's mood and lighting, just add the instrument in a way that feels completely natural.`;
       }
       
       // Fallback for unknown instruments
-      return `Show the person from the user photo playing a ${instrument.name}. 
-              Keep the person's appearance and facial expression exactly as they appear in the original photo.
-              Adjust their pose and posture to naturally accommodate playing the ${instrument.name}.
-              Add the ${instrument.name} in the correct position for playing.
-              Maintain the original lighting, background, and overall composition as much as possible.
-              Make the changes look natural and realistic for the specific instrument.
-              Preserve the original photo's style and atmosphere.`;
+      return `Transform this person into a musician playing a ${instrument.name}. 
+              Keep their face and personality exactly the same, but naturally adjust their pose to accommodate the instrument.
+              They should look comfortable and authentic while playing.
+              Add the ${instrument.name} in a natural playing position.
+              Keep the original photo's mood and lighting - just make it feel like they've always been a musician.`;
     };
 
     const prompt = getInstrumentSpecificPrompt(instrument);
@@ -419,40 +415,13 @@ export const generateMusicVideoThumbnail = async (
   }
 };
 
-// Generate text description using FAL AI (using a text generation model)
-export const generateMusicVideoDescription = async (
-  instrument: Instrument
-): Promise<string> => {
+
+export const generateSoundEffect = async (videoUrl: string): Promise<string> => {
   if (!FAL_KEY) {
     throw new Error("FAL_KEY environment variable is not set.");
   }
 
-  try {
-    // For text generation, we'll use a different FAL model or create a simple prompt-based approach
-    // Since FAL doesn't have a direct text generation model like Gemini, we'll create a structured description
-    const descriptions = {
-      'piano': '**Video Title:** "Piano Dreams" - A cinematic music video featuring a passionate pianist in a grand concert hall, with dramatic lighting and emotional depth.',
-      'guitar': '**Video Title:** "Electric Soul" - An energetic performance video with dynamic camera movements, neon lights, and the raw power of live music.',
-      'drums': '**Video Title:** "Rhythm of Fire" - A high-energy drum performance with explosive visuals, stage pyrotechnics, and crowd energy.',
-      'violin': '**Video Title:** "Strings of Passion" - An elegant and emotional violin performance with beautiful lighting and artistic cinematography.',
-      'saxophone': '**Video Title:** "Jazz Nights" - A smooth jazz performance in an intimate club setting with warm, golden lighting.',
-    };
-
-    const defaultDescription = `**Video Title:** "${instrument.name} Performance" - An exciting music video featuring a dynamic performance with ${instrument.name}, showcasing the energy and passion of live music with professional production quality.`;
-
-    return descriptions[instrument.name.toLowerCase() as keyof typeof descriptions] || defaultDescription;
-  } catch (error) {
-    console.error('Error in generateMusicVideoDescription:', error);
-    throw error;
-  }
-};
-
-export const generateSoundEffect = async (videoUrl: string, description: string): Promise<string> => {
-  if (!FAL_KEY) {
-    throw new Error("FAL_KEY environment variable is not set.");
-  }
-
-  const soundPrompt = `Musical performance sound effects for a ${description}. Include instrument sounds, ambient music, and performance atmosphere.`;
+  const soundPrompt = `Add authentic musical sounds that match this performance. Include the instrument being played, ambient performance sounds, and the energy of a live show.`;
 
   try {
     const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
@@ -483,7 +452,6 @@ export const generateSoundEffect = async (videoUrl: string, description: string)
 
 export const generateVideo = async (
   imageUrl: string,
-  description: string,
   onLog: (log: string) => void
 ): Promise<string> => {
   if (!FAL_KEY) {
@@ -493,7 +461,7 @@ export const generateVideo = async (
   onLog("Submitting request to video generator...");
   const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
     input: {
-      prompt: `A short, animated music video of a musician playing an instrument. The scene is vibrant and energetic, capturing the essence of live performance. ${description}`,
+      prompt: `Bring this musician to life in a dynamic performance video.`,
       image_url: imageUrl,
       aspect_ratio: "16:9",
       resolution: "720p",
@@ -521,7 +489,6 @@ export const generateVideo = async (
 
 export const generateVideoWithSound = async (
   imageUrl: string,
-  description: string,
   onLog: (log: string) => void
 ): Promise<string> => {
   if (!FAL_KEY) {
@@ -531,11 +498,11 @@ export const generateVideoWithSound = async (
   try {
     // Step 1: Generate the video
     onLog("Generating video from image...");
-    const videoUrl = await generateVideo(imageUrl, description, onLog);
+    const videoUrl = await generateVideo(imageUrl, onLog);
     
     // Step 2: Add sound effects to the video
     onLog("Adding sound effects to video...");
-    const videoWithSound = await generateSoundEffect(videoUrl, description);
+    const videoWithSound = await generateSoundEffect(videoUrl);
     
     onLog("Video with sound effects complete!");
     return videoWithSound;

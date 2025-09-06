@@ -5,7 +5,7 @@ import * as path from "node:path";
 import db from '@/lib/database';
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from '@/lib/services/storageService';
 import { startMusicVideoWorkflow } from '@/lib/services/queueService';
-import { generateMusicVideoThumbnail, generateMusicVideoDescription } from '@/lib/services/falService';
+import { generateMusicVideoThumbnail } from '@/lib/services/falService';
 import type { Instrument, SavedCombination, GeneratedResult } from '@/lib/types';
 
 // Configure FAL
@@ -117,10 +117,6 @@ const generateMusicVideoThumbnailOnly = async (
     console.log('Generating music video thumbnail...');
     const thumbnailImageUrl = await generateMusicVideoThumbnail(instrument, userPhoto);
 
-    // Generate the text description using FAL AI
-    console.log('Generating music video description...');
-    const generatedText = await generateMusicVideoDescription(instrument);
-
     // Upload thumbnail to B2
     console.log('Uploading thumbnail to B2...');
     const thumbnailFileName = generateFileName('thumbnail', 'png');
@@ -128,7 +124,6 @@ const generateMusicVideoThumbnailOnly = async (
 
     return {
       image: thumbnailB2Url,
-      text: generatedText,
       userPhoto,
       videoUrl: undefined, // No video generated yet
     };
@@ -195,7 +190,7 @@ export async function POST(request: NextRequest) {
     const info = stmt.run(
       instrument.name, instrument.emoji, instrument.category,
       'Music Video', '🎬', 'Video',
-      result.text, result.image, null
+      result.text || '', result.image, null
     );
 
     // Update usage stats

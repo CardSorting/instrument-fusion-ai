@@ -79,21 +79,20 @@ const generateSoundEffect = async (videoUrl: string, description: string): Promi
 // POST - Generate video from existing thumbnail
 export async function POST(request: NextRequest) {
   try {
-    const { combinationId, imageUrl, description } = await request.json() as {
+    const { combinationId, imageUrl } = await request.json() as {
       combinationId: number;
       imageUrl: string;
-      description: string;
     };
 
-    if (!combinationId || !imageUrl || !description) {
+    if (!combinationId || !imageUrl) {
       return NextResponse.json(
-        { error: 'combinationId, imageUrl, and description are required' },
+        { error: 'combinationId and imageUrl are required' },
         { status: 400 }
       );
     }
 
     // Start the video generation workflow using job queues
-    const jobId = await startVideoGenerationWorkflow(combinationId, imageUrl, description);
+    const jobId = await startVideoGenerationWorkflow(combinationId, imageUrl);
 
     // Return the job ID for tracking
     return NextResponse.json({

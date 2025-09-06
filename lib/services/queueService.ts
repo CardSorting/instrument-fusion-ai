@@ -4,7 +4,7 @@ import { fal } from "@fal-ai/client";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { uploadBase64ImageToB2, downloadAndUploadToB2, generateFileName } from './storageService';
-import { generateMusicVideoThumbnail, generateMusicVideoDescription } from './falService';
+import { generateMusicVideoThumbnail } from './falService';
 import db from '../database';
 import type { Instrument } from '../types';
 
@@ -24,14 +24,12 @@ export interface GenerateThumbnailJob {
 export interface GenerateVideoJob {
   combinationId: number;
   thumbnailUrl: string;
-  description: string;
   jobId: string;
 }
 
 export interface GenerateSoundJob {
   combinationId: number;
   videoUrl: string;
-  description: string;
   jobId: string;
 }
 
@@ -98,7 +96,7 @@ const thumbnailWorker = new Worker('thumbnail-generation', async (job: Job<Gener
 
 // Video generation worker
 const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideoJob>) => {
-  const { combinationId, thumbnailUrl, description, jobId } = job.data;
+  const { combinationId, thumbnailUrl, jobId } = job.data;
   
   try {
     updateJobProgress(jobId, 'processing', 10, 'Starting video generation...');
@@ -111,7 +109,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
     updateJobProgress(jobId, 'processing', 30, 'Generating video with FAL...');
     const result = await fal.subscribe("fal-ai/pixverse/v5/image-to-video", {
       input: {
-        prompt: `A short, animated music video of a musician playing an instrument. The scene is vibrant and energetic, capturing the essence of live performance. ${description}`,
+        prompt: `Bring this musician to life in a dynamic performance video.`,
         image_url: thumbnailUrl,
         aspect_ratio: "16:9",
         resolution: "720p",
@@ -142,7 +140,7 @@ const videoWorker = new Worker('video-generation', async (job: Job<GenerateVideo
 
 // Sound generation worker
 const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSoundJob>) => {
-  const { combinationId, videoUrl, description, jobId } = job.data;
+  const { combinationId, videoUrl, jobId } = job.data;
   
   try {
     updateJobProgress(jobId, 'processing', 10, 'Starting sound effect generation...');
@@ -153,7 +151,7 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
     }
 
     updateJobProgress(jobId, 'processing', 30, 'Adding sound effects with FAL...');
-    const soundPrompt = `Musical performance sound effects for a ${description}. Include instrument sounds, ambient music, and performance atmosphere.`;
+    const soundPrompt = `Add authentic musical sounds that match this performance. Include the instrument being played, ambient performance sounds, and the energy of a live show.`;
 
     const result = await fal.subscribe("fal-ai/pixverse/v5/sound-effect", {
       input: {
@@ -190,14 +188,13 @@ const soundWorker = new Worker('sound-generation', async (job: Job<GenerateSound
 // Add event listeners to chain jobs (removed automatic chaining)
 
 videoWorker.on('completed', async (job, result) => {
-  const { jobId, combinationId, description } = job.data;
+  const { jobId, combinationId } = job.data;
   
   try {
     // Start sound generation
     await soundQueue.add('generate-sound', {
       combinationId,
       videoUrl: result.videoUrl,
-      description,
       jobId,
     });
   } catch (error) {
@@ -294,7 +291,7 @@ export const startMusicVideoWorkflow = async (instrument: Instrument, userPhoto:
 };
 
 // Video generation workflow function
-export const startVideoGenerationWorkflow = async (combinationId: number, imageUrl: string, description: string): Promise<string> => {
+export const startVideoGenerationWorkflow = async (combinationId: number, imageUrl: string): Promise<string> => {
   const jobId = `video-generation-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
   
   updateJobProgress(jobId, 'pending', 0, 'Starting video generation workflow...');
@@ -304,7 +301,6 @@ export const startVideoGenerationWorkflow = async (combinationId: number, imageU
     await videoQueue.add('generate-video', {
       combinationId,
       thumbnailUrl: imageUrl,
-      description,
       jobId,
     });
     
