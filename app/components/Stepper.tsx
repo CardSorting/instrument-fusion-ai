@@ -356,19 +356,6 @@ const Stepper: React.FC<StepperProps> = ({
                   </div>
                 )}
 
-                {/* Song Generation Progress */}
-                {isGeneratingSong && songJobId && (
-                  <div className="bg-slate-800/50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-                      🎶 Song Generation
-                    </h3>
-                    <SongProgress 
-                      jobId={songJobId}
-                      onComplete={onSongComplete}
-                      onError={onSongError}
-                    />
-                  </div>
-                )}
 
                 {/* Show results when both are complete */}
                 {generatedResult?.videoUrl && generatedSong && (
