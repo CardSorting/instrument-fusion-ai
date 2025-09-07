@@ -119,6 +119,8 @@ export function initializeDatabase() {
     CREATE TABLE IF NOT EXISTS songs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       combination_id INTEGER NOT NULL,
+      primary_instrument_name TEXT,
+      primary_instrument_category TEXT,
       lyrics TEXT NOT NULL,
       mood TEXT NOT NULL,
       genre TEXT NOT NULL,
@@ -134,6 +136,32 @@ export function initializeDatabase() {
       FOREIGN KEY (combination_id) REFERENCES combinations (id)
     )
   `);
+
+  // Add primary instrument columns if they don't exist (migration)
+  try {
+    db.exec(`ALTER TABLE songs ADD COLUMN primary_instrument_name TEXT`);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
+  
+  try {
+    db.exec(`ALTER TABLE songs ADD COLUMN primary_instrument_category TEXT`);
+  } catch (error) {
+    // Column already exists, ignore error
+  }
+
+  // Create indexes for better query performance
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_primary_instrument ON songs (primary_instrument_name)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_category ON songs (primary_instrument_category)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_genre ON songs (genre)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_mood ON songs (mood)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_songs_created_at ON songs (created_at)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_stats_instrument ON usage_stats (instrument_name)`);
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_combinations_created_at ON combinations (created_at)`);
+  } catch (error) {
+    // Indexes might already exist, ignore error
+  }
 }
 
 // Initialize database on import

@@ -543,6 +543,8 @@ const songWorker = new Worker('song-generation', async (job: Job<GenerateSongJob
     // Step 4: Save song to database
     const finalResult = {
       songUrl: finalSongUrl,
+      primaryInstrumentName: instrument.name,
+      primaryInstrumentCategory: instrument.category,
       lyrics: songAnalysis.lyrics,
       mood: songAnalysis.mood,
       genre: songAnalysis.genre,
@@ -728,9 +730,10 @@ const handleSongCompletion = async (combinationId: number, result: any) => {
     // Insert song into songs table
     const stmt = db.prepare(`
       INSERT INTO songs (
-        combination_id, lyrics, mood, genre, tempo, instruments, 
-        description, audio_url, seed, tags, file_name, file_size, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        combination_id, primary_instrument_name, primary_instrument_category,
+        lyrics, mood, genre, tempo, instruments, description, audio_url, 
+        seed, tags, file_name, file_size, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const instrumentsJson = JSON.stringify(result.instruments);
@@ -739,6 +742,8 @@ const handleSongCompletion = async (combinationId: number, result: any) => {
     
     stmt.run(
       combinationId,
+      result.primaryInstrumentName,
+      result.primaryInstrumentCategory,
       result.lyrics,
       result.mood,
       result.genre,
