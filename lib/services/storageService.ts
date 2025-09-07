@@ -113,17 +113,33 @@ export const downloadAndUploadToB2 = async (
   contentType: string
 ): Promise<string> => {
   try {
+    console.log(`Starting download from URL: ${url}`);
+    
     // Download the file
     const response = await fetch(url);
     if (!response.ok) {
-      throw new Error(`Failed to download file: ${response.statusText}`);
+      throw new Error(`Failed to download file from ${url}: ${response.status} ${response.statusText}`);
     }
 
     const buffer = Buffer.from(await response.arrayBuffer());
+    console.log(`Downloaded file size: ${buffer.length} bytes`);
     
-    return await uploadToB2(buffer, fileName, contentType);
+    if (buffer.length === 0) {
+      throw new Error(`Downloaded file is empty from URL: ${url}`);
+    }
+    
+    console.log(`Starting upload to B2 with filename: ${fileName}, contentType: ${contentType}`);
+    const uploadResult = await uploadToB2(buffer, fileName, contentType);
+    
+    return uploadResult;
   } catch (error) {
     console.error('Error downloading and uploading to B2:', error);
+    console.error('Error details:', {
+      url,
+      fileName,
+      contentType,
+      errorMessage: error instanceof Error ? error.message : String(error)
+    });
     throw error;
   }
 };

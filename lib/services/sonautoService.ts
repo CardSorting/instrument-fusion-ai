@@ -75,19 +75,19 @@ export const generateSongWithSonauto = async (
       throw new Error("No response received from Sonauto API");
     }
     
-    if (!result.data) {
-      console.error("Sonauto response missing data field:", result);
-      throw new Error("Sonauto API response missing data field");
-    }
+    // Handle both nested (result.data) and direct response structures
+    const responseData = result.data || result;
     
-    const audioArray = result.data.audio;
+    // Type-safe access to audio array
+    const audioArray = (responseData as any).audio;
     if (!audioArray || !Array.isArray(audioArray) || audioArray.length === 0) {
       console.error("Sonauto response missing or invalid audio array:", {
         hasData: !!result.data,
-        dataKeys: Object.keys(result.data),
-        audioType: typeof result.data.audio,
-        audioIsArray: Array.isArray(result.data.audio),
-        audioLength: Array.isArray(result.data.audio) ? result.data.audio.length : 'N/A',
+        hasDirectAudio: !!(result as any).audio,
+        responseDataKeys: Object.keys(responseData),
+        audioType: typeof (responseData as any).audio,
+        audioIsArray: Array.isArray((responseData as any).audio),
+        audioLength: Array.isArray((responseData as any).audio) ? (responseData as any).audio.length : 'N/A',
         fullResult: result
       });
       throw new Error("Sonauto API response missing or invalid audio array");
@@ -104,9 +104,9 @@ export const generateSongWithSonauto = async (
 
     return {
       audioUrl: audioData.url,
-      seed: result.data.seed,
-      tags: result.data.tags,
-      lyrics: result.data.lyrics,
+      seed: (responseData as any).seed,
+      tags: (responseData as any).tags,
+      lyrics: (responseData as any).lyrics,
       fileSize: audioData.file_size,
       fileName: audioData.file_name
     };

@@ -535,10 +535,18 @@ const songWorker = new Worker('song-generation', async (job: Job<GenerateSongJob
     await updateJobProgress(jobId, 'processing', 80, 'Uploading song to storage...');
     
     // Step 3: Upload song to Backblaze B2
+    console.log(`Song generation complete. Uploading audio file from: ${songResult.audioUrl}`);
     const songFileName = generateFileName('song', 'mp3');
-    const finalSongUrl = await downloadAndUploadToB2(songResult.audioUrl, songFileName, 'audio/mp3');
     
-    console.log(`Song uploaded to B2: ${finalSongUrl}`);
+    let finalSongUrl: string;
+    try {
+      finalSongUrl = await downloadAndUploadToB2(songResult.audioUrl, songFileName, 'audio/mp3');
+      console.log(`Song successfully uploaded to B2: ${finalSongUrl}`);
+    } catch (uploadError) {
+      console.error(`Failed to upload song to B2:`, uploadError);
+      await updateJobProgress(jobId, 'failed', 80, `Song upload failed: ${uploadError}`);
+      throw uploadError;
+    }
     
     // Step 4: Save song to database
     const finalResult = {
