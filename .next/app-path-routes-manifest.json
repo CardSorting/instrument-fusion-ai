@@ -1,0 +1,10 @@
+{
+  "/_not-found/page": "/_not-found",
+  "/api/combinations/route": "/api/combinations",
+  "/api/generate-song/route": "/api/generate-song",
+  "/api/history/route": "/api/history",
+  "/api/generate-video/route": "/api/generate-video",
+  "/api/jobs/[jobId]/route": "/api/jobs/[jobId]",
+  "/api/jobs/route": "/api/jobs",
+  "/page": "/"
+}
