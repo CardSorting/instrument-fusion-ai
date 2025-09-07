@@ -19,6 +19,68 @@ export interface SongAnalysis {
   description: string;
 }
 
+const downloadImageAsBase64 = async (imageUrl: string): Promise<{ data: string; mimeType: string }> => {
+  const maxRetries = 3;
+  const timeoutMs = 30000; // 30 seconds timeout
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      console.log(`Downloading image (attempt ${attempt}/${maxRetries}): ${imageUrl}`);
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      
+      const response = await fetch(imageUrl, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'InstrumentFusionAI/1.0'
+        }
+      });
+      
+      clearTimeout(timeoutId);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to download image: ${response.status} ${response.statusText}`);
+      }
+      
+      const contentType = response.headers.get('content-type');
+      if (!contentType || !contentType.startsWith('image/')) {
+        throw new Error(`Invalid content type: ${contentType}. Expected image/*`);
+      }
+      
+      const arrayBuffer = await response.arrayBuffer();
+      
+      // Check file size (Gemini has limits)
+      const maxSizeBytes = 20 * 1024 * 1024; // 20MB limit for Gemini
+      if (arrayBuffer.byteLength > maxSizeBytes) {
+        throw new Error(`Image too large: ${arrayBuffer.byteLength} bytes. Maximum allowed: ${maxSizeBytes} bytes`);
+      }
+      
+      const base64 = Buffer.from(arrayBuffer).toString('base64');
+      
+      console.log(`Successfully downloaded image: ${arrayBuffer.byteLength} bytes (${base64.length} base64 chars), type: ${contentType}`);
+      
+      return {
+        data: base64,
+        mimeType: contentType
+      };
+    } catch (error) {
+      console.error(`Image download attempt ${attempt} failed:`, error);
+      
+      if (attempt === maxRetries) {
+        throw new Error(`Failed to download image after ${maxRetries} attempts: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+      
+      // Wait before retrying (exponential backoff)
+      const delay = Math.min(1000 * Math.pow(2, attempt - 1), 5000);
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  
+  // This should never be reached, but TypeScript requires it
+  throw new Error('Unexpected error in downloadImageAsBase64');
+};
+
 export const analyzeImageForSong = async (
   imageUrl: string,
   instrument: Instrument
@@ -65,12 +127,67 @@ Format your response as JSON:
 
 Make the lyrics engaging, emotional, and tell a story that connects to what you see in the image.`;
 
-    const result = await model.generateContent([prompt, {
-      inlineData: {
-        data: imageUrl.split(',')[1], // Remove data:image/...;base64, prefix
-        mimeType: "image/png"
+    // Handle both data URLs and HTTP URLs
+    let imageData: { data: string; mimeType: string };
+    
+    if (imageUrl.startsWith('data:image/')) {
+      // Handle base64 data URL
+      const [header, data] = imageUrl.split(',');
+      const mimeType = header.match(/data:([^;]+)/)?.[1] || 'image/png';
+      imageData = { data, mimeType };
+    } else if (imageUrl.startsWith('http')) {
+      // Handle HTTP URL - download and convert to base64
+      console.log(`Downloading image for Gemini analysis: ${imageUrl}`);
+      imageData = await downloadImageAsBase64(imageUrl);
+    } else {
+      throw new Error(`Unsupported image URL format: ${imageUrl}`);
+    }
+
+    const maxRetries = 3;
+    let result;
+    
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        console.log(`Calling Gemini API (attempt ${attempt}/${maxRetries})`);
+        
+        result = await model.generateContent([prompt, {
+          inlineData: {
+            data: imageData.data,
+            mimeType: imageData.mimeType
+          }
+        }]);
+
+        break; // Success, exit retry loop
+      } catch (error) {
+        console.error(`Gemini API attempt ${attempt} failed:`, error);
+        
+        if (attempt === maxRetries) {
+          throw error; // Re-throw the last error
+        }
+        
+        // Check if it's a retryable error
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        const isRetryableError = 
+          errorMessage.includes('400 Bad Request') ||
+          errorMessage.includes('500') ||
+          errorMessage.includes('503') ||
+          errorMessage.includes('timeout') ||
+          errorMessage.includes('network');
+        
+        if (!isRetryableError) {
+          throw error; // Don't retry non-retryable errors
+        }
+        
+        // Wait before retrying (exponential backoff)
+        const delay = Math.min(2000 * Math.pow(2, attempt - 1), 10000);
+        console.log(`Waiting ${delay}ms before retry...`);
+        await new Promise(resolve => setTimeout(resolve, delay));
       }
-    }]);
+    }
+
+    if (!result) {
+      throw new Error('Failed to get result from Gemini API');
+    }
 
     const response = await result.response;
     const text = response.text();

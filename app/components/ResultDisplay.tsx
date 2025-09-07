@@ -29,7 +29,6 @@ const ResultDisplay: React.FC<ResultDisplayProps> = ({ result, onGenerateVideo, 
         {/* Show video if available, otherwise show thumbnail */}
         {result.videoUrl ? (
             <div className="w-full max-w-2xl space-y-4 animate-fade-in">
-                <h4 className="text-xl font-bold text-white">Your Music Video</h4>
                 <video 
                     src={result.videoUrl} 
                     controls 
