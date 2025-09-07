@@ -322,63 +322,136 @@ const Stepper: React.FC<StepperProps> = ({
                 🎬🎶 Generate Video & Song
               </h2>
               <p className="text-slate-300 text-lg mb-2">
-                Creating your animated music video and custom song simultaneously
+                Transform your thumbnail into an animated music video with custom song
               </p>
               <p className="text-slate-400 text-sm">
-                AI is analyzing your image to create both video and music
+                AI will create both video animation and original music simultaneously
               </p>
             </div>
             
             {generatedResult && (
               <div className="space-y-6">
-                <div className="bg-slate-800/50 rounded-lg p-6">
-                  <h3 className="text-lg font-semibold text-white mb-4">Your Music Video Image</h3>
+                {/* Thumbnail Preview */}
+                <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-600/30">
+                  <div className="flex items-center gap-4 mb-4">
+                    <div className="w-2 h-2 bg-teal-400 rounded-full"></div>
+                    <h3 className="text-lg font-semibold text-white">Your Music Video Thumbnail</h3>
+                  </div>
                   <div className="flex justify-center">
                     <img 
                       src={generatedResult.image} 
                       alt="Generated thumbnail" 
-                      className="max-w-sm rounded-lg shadow-lg"
+                      className="max-w-sm rounded-lg shadow-lg border border-slate-600/30"
                     />
                   </div>
                 </div>
 
-                {/* Video Generation Progress */}
-                {isGeneratingVideo && currentJobId && (
-                  <div className="bg-slate-800/50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-                      🎬 Video Generation
-                    </h3>
-                    <SongProgress 
-                      jobId={currentJobId}
-                      onComplete={onVideoComplete}
-                      onError={onVideoError}
-                    />
-                  </div>
-                )}
-
-                {/* Song Generation Progress */}
-                {isGeneratingSong && songJobId && (
-                  <div className="bg-slate-800/50 rounded-lg p-6">
-                    <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-                      🎶 Song Generation
-                    </h3>
-                    <SongProgress 
-                      jobId={songJobId}
-                      onComplete={onSongComplete}
-                      onError={onSongError}
-                    />
-                  </div>
-                )}
-
-                {/* Show results when both are complete */}
-                {generatedResult?.videoUrl && generatedSong && (
-                  <div className="space-y-6">
-                    <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                      <p className="text-green-700 text-center font-semibold">
-                        🎉 Both video and song are ready!
-                      </p>
+                {/* Unified Generation Status */}
+                <div className="bg-slate-800/50 rounded-xl p-6 border border-slate-600/30">
+                  <div className="flex items-center gap-4 mb-6">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-3 h-3 rounded-full ${isGeneratingVideo || isGeneratingSong ? 'bg-yellow-400 animate-pulse' : 'bg-gray-400'}`}></div>
+                      <h3 className="text-lg font-semibold text-white">Generation Progress</h3>
                     </div>
-                    
+                  </div>
+
+                  {/* Progress Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    {/* Video Status */}
+                    <div className={`p-4 rounded-lg border-2 transition-all duration-300 ${
+                      isGeneratingVideo 
+                        ? 'border-teal-400/50 bg-teal-500/10' 
+                        : generatedResult?.videoUrl 
+                          ? 'border-green-400/50 bg-green-500/10' 
+                          : 'border-slate-600/50 bg-slate-700/20'
+                    }`}>
+                      <div className="flex items-center gap-3 mb-2">
+                        <span className="text-2xl">🎬</span>
+                        <div>
+                          <h4 className="font-semibold text-white">Video Animation</h4>
+                          <p className="text-sm text-slate-400">
+                            {isGeneratingVideo ? 'Creating animation...' : 
+                             generatedResult?.videoUrl ? 'Complete!' : 'Waiting...'}
+                          </p>
+                        </div>
+                        {isGeneratingVideo && <div className="ml-auto"><div className="w-4 h-4 bg-teal-400 rounded-full animate-pulse"></div></div>}
+                        {generatedResult?.videoUrl && <div className="ml-auto text-green-400">✓</div>}
+                      </div>
+                    </div>
+
+                    {/* Song Status */}
+                    <div className={`p-4 rounded-lg border-2 transition-all duration-300 ${
+                      isGeneratingSong 
+                        ? 'border-purple-400/50 bg-purple-500/10' 
+                        : generatedSong 
+                          ? 'border-green-400/50 bg-green-500/10' 
+                          : 'border-slate-600/50 bg-slate-700/20'
+                    }`}>
+                      <div className="flex items-center gap-3 mb-2">
+                        <span className="text-2xl">🎶</span>
+                        <div>
+                          <h4 className="font-semibold text-white">Custom Song</h4>
+                          <p className="text-sm text-slate-400">
+                            {isGeneratingSong ? 'Composing music...' : 
+                             generatedSong ? 'Complete!' : 'Waiting...'}
+                          </p>
+                        </div>
+                        {isGeneratingSong && <div className="ml-auto"><div className="w-4 h-4 bg-purple-400 rounded-full animate-pulse"></div></div>}
+                        {generatedSong && <div className="ml-auto text-green-400">✓</div>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Active Progress Display */}
+                  {(isGeneratingVideo && currentJobId) && (
+                    <div className="bg-slate-900/50 rounded-lg p-4 border border-teal-400/30">
+                      <div className="flex items-center gap-2 mb-3">
+                        <div className="w-2 h-2 bg-teal-400 rounded-full animate-pulse"></div>
+                        <span className="text-sm font-medium text-teal-300">Video Generation Active</span>
+                      </div>
+                      <SongProgress 
+                        jobId={currentJobId}
+                        onComplete={onVideoComplete}
+                        onError={onVideoError}
+                      />
+                    </div>
+                  )}
+
+                  {(isGeneratingSong && songJobId) && (
+                    <div className="bg-slate-900/50 rounded-lg p-4 border border-purple-400/30">
+                      <div className="flex items-center gap-2 mb-3">
+                        <div className="w-2 h-2 bg-purple-400 rounded-full animate-pulse"></div>
+                        <span className="text-sm font-medium text-purple-300">Song Generation Active</span>
+                      </div>
+                      <SongProgress 
+                        jobId={songJobId}
+                        onComplete={onSongComplete}
+                        onError={onSongError}
+                      />
+                    </div>
+                  )}
+
+                  {/* Overall Status Message */}
+                  <div className="text-center mt-4">
+                    {isGeneratingVideo || isGeneratingSong ? (
+                      <p className="text-slate-300 text-sm">
+                        ⏳ Your creations are being generated... This may take a few minutes.
+                      </p>
+                    ) : generatedResult?.videoUrl && generatedSong ? (
+                      <p className="text-green-300 text-sm font-medium">
+                        🎉 Both video and song are ready! Check them out below.
+                      </p>
+                    ) : (
+                      <p className="text-slate-400 text-sm">
+                        Ready to generate your video and song simultaneously.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Results Display - Only when both are complete */}
+                {generatedResult?.videoUrl && generatedSong && (
+                  <div className="space-y-6">                    
                     <ResultDisplay 
                       result={generatedResult} 
                       onGenerateVideo={onGenerateVideo}
