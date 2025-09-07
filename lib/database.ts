@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 
-const dbPath = path.join(process.cwd(), 'db', 'instrument-fusion.db');
+const dbPath = process.env.NODE_ENV === 'production' 
+  ? '/data/instrument-fusion.db' 
+  : path.join(process.cwd(), 'db', 'instrument-fusion.db');
 const db = new Database(dbPath);
 
 // Create tables if they don't exist
