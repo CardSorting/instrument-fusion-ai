@@ -87,18 +87,129 @@ Make the lyrics engaging, emotional, and tell a story that connects to what you 
       }
     } catch (parseError) {
       console.error("Failed to parse JSON from Gemini response:", text);
-      // Fallback: create a basic song analysis that reflects the instrument
-      const defaultGenre = instrument.category === 'String' ? 'folk' :
+      // Fallback: create instrument-specific song analysis using best-fit genres
+      const instrumentGenreMap: Record<string, string> = {
+        // String instruments
+        'Acoustic Guitar': 'folk',
+        'Electric Guitar': 'rock', 
+        'Violin': 'classical',
+        'Cello': 'classical',
+        'Double Bass': 'jazz',
+        'Banjo': 'country',
+        'Ukulele': 'folk',
+        'Harp': 'classical',
+        'Sitar': 'world',
+        'Mandolin': 'folk',
+        'Viola': 'classical',
+        'Lute': 'classical',
+        'Koto': 'world',
+        
+        // Keyboard instruments
+        'Piano': 'classical',
+        'Electric Piano': 'jazz',
+        'Accordion': 'folk',
+        'Pipe Organ': 'classical',
+        'Harpsichord': 'classical',
+        'Melodica': 'reggae',
+        'Celesta': 'classical',
+        
+        // Wind instruments
+        'Saxophone': 'jazz',
+        'Trumpet': 'jazz',
+        'French Horn': 'classical',
+        'Clarinet': 'classical',
+        'Flute': 'classical',
+        'Trombone': 'jazz',
+        'Tuba': 'classical',
+        'Oboe': 'classical',
+        'Pan Flute': 'world',
+        'Harmonica': 'blues',
+        'Bagpipes': 'folk',
+        'Didgeridoo': 'world',
+        
+        // Percussion instruments
+        'Drum Kit': 'rock',
+        'Bongos': 'world',
+        'Conga Drum': 'world',
+        'Maracas': 'world',
+        'Tambourine': 'folk',
+        'Xylophone': 'classical',
+        'Gong': 'ambient',
+        'Triangle': 'classical',
+        'Steel Drums': 'reggae',
+        'Cowbell': 'world',
+        'Castanets': 'world',
+        'Cymbals': 'classical',
+        
+        // Electronic instruments
+        'Synthesizer': 'electronic',
+        'DJ Mixer': 'electronic',
+        'Drum Machine': 'hip-hop',
+        'Theremin': 'ambient',
+        'Sampler': 'hip-hop',
+        'Vocoder': 'funk',
+        'Keytar': 'pop',
+        
+        // Vocal
+        'Microphone': 'pop',
+        'Megaphone': 'punk',
+        'Beatboxing': 'hip-hop',
+        'Yodeling': 'country',
+        'Opera Singing': 'classical',
+        'Whistling': 'folk'
+      };
+      
+      const defaultGenre = instrumentGenreMap[instrument.name] || 
+                          (instrument.category === 'String' ? 'folk' :
                            instrument.category === 'Wind' ? 'jazz' :
                            instrument.category === 'Percussion' ? 'world' :
                            instrument.category === 'Electronic' ? 'electronic' :
-                           instrument.category === 'Keyboard' ? 'classical' : 'folk';
+                           instrument.category === 'Keyboard' ? 'classical' : 'folk');
       
-      const supportingInstruments = instrument.category === 'String' ? ['acoustic guitar', 'piano'] :
-                                  instrument.category === 'Wind' ? ['piano', 'double bass'] :
-                                  instrument.category === 'Percussion' ? ['guitar', 'bass'] :
-                                  instrument.category === 'Electronic' ? ['synthesizer', 'drum machine'] :
-                                  instrument.category === 'Keyboard' ? ['strings', 'woodwinds'] : ['guitar', 'drums'];
+      // Create supporting instruments that complement the selected instrument
+      const instrumentSupportMap: Record<string, string[]> = {
+        // String instruments get rhythmic and harmonic support
+        'Acoustic Guitar': ['piano', 'light percussion'],
+        'Electric Guitar': ['bass', 'drums'],
+        'Violin': ['piano', 'cello'],
+        'Cello': ['piano', 'violin'],
+        'Double Bass': ['piano', 'drums'],
+        'Banjo': ['fiddle', 'acoustic guitar'],
+        'Ukulele': ['light percussion', 'acoustic guitar'],
+        'Harp': ['strings', 'flute'],
+        'Sitar': ['tabla', 'tanpura'],
+        'Mandolin': ['guitar', 'fiddle'],
+        
+        // Wind instruments get harmonic foundation
+        'Saxophone': ['piano', 'bass', 'drums'],
+        'Trumpet': ['piano', 'trombone'],
+        'French Horn': ['strings', 'woodwinds'],
+        'Clarinet': ['piano', 'strings'],
+        'Flute': ['harp', 'strings'],
+        'Trombone': ['trumpet', 'rhythm section'],
+        'Harmonica': ['acoustic guitar', 'bass'],
+        
+        // Percussion gets melodic instruments
+        'Drum Kit': ['bass', 'guitar'],
+        'Bongos': ['bass', 'piano'],
+        'Steel Drums': ['bass', 'guitar'],
+        
+        // Electronic gets supporting electronics
+        'Synthesizer': ['drum machine', 'bass synth'],
+        'DJ Mixer': ['electronic beats', 'bass'],
+        'Drum Machine': ['synthesizer', 'bass'],
+        
+        // Vocal gets full band support
+        'Microphone': ['guitar', 'piano', 'bass', 'drums'],
+        'Beatboxing': ['minimal instrumentation']
+      };
+      
+      const supportingInstruments = instrumentSupportMap[instrument.name] || 
+                                  (instrument.category === 'String' ? ['piano', 'light percussion'] :
+                                   instrument.category === 'Wind' ? ['piano', 'strings'] :
+                                   instrument.category === 'Percussion' ? ['bass', 'guitar'] :
+                                   instrument.category === 'Electronic' ? ['synthesizer', 'electronic beats'] :
+                                   instrument.category === 'Keyboard' ? ['strings', 'light percussion'] : ['guitar', 'drums']);
       
       songAnalysis = {
         lyrics: `Verse 1:\nMy ${instrument.name} sings its ancient song\n${instrument.category} magic all along\nEvery note carries stories untold\nIn my hands, the music unfolds\n\nChorus:\nThis ${instrument.name} and me, we're one\nOur musical journey has just begun\nWith every chord, with every sound\nIn this moment, I am found\n\nVerse 2:\nThe ${instrument.name} speaks what words cannot say\nGuiding my soul in its own special way\nFrom ${instrument.category} traditions of old\nA new story is waiting to be told\n\nChorus:\nThis ${instrument.name} and me, we're one\nOur musical journey has just begun\nWith every chord, with every sound\nIn this moment, I am found`,

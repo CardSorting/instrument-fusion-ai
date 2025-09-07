@@ -89,76 +89,146 @@ export const generateSongWithSonauto = async (
 const convertToSonautoTags = (genre: string, mood: string, tempo: string, instrument: { name: string; category: string }): string[] => {
   const tags: string[] = [];
   
-  // Always include the selected instrument as the primary tag
-  tags.push(instrument.name.toLowerCase());
+  // Map specific instruments to their actual Sonauto tags
+  const instrumentTagMap: Record<string, string[]> = {
+    // String instruments from Sonauto tags
+    'Guitar': ['guitar', 'acoustic guitar', 'electric guitar', 'strings'],
+    'Acoustic Guitar': ['acoustic guitar', 'guitar', 'fingerstyle guitar', 'acoustic'],
+    'Electric Guitar': ['electric guitar', 'guitar', 'electric', 'rock'],
+    'Violin': ['violin', 'strings', 'classical', 'violin concertos'],
+    'Cello': ['cello', 'strings', 'classical', 'chamber'],
+    'Double Bass': ['double bass', 'bass', 'jazz', 'strings'],
+    'Banjo': ['banjo', 'folk', 'bluegrass', 'country'],
+    'Ukulele': ['ukulele', 'folk', 'acoustic', 'hawaiian'],
+    'Harp': ['harp', 'classical', 'celtic', 'ethereal'],
+    'Sitar': ['sitar', 'indian classical', 'world', 'modal'],
+    'Mandolin': ['mandolin', 'folk', 'bluegrass', 'strings'],
+    'Viola': ['viola', 'strings', 'classical', 'chamber'],
+    'Lute': ['lute', 'renaissance', 'baroque', 'classical'],
+    'Koto': ['world', 'japanese', 'traditional', 'ambient'],
+
+    // Keyboard instruments
+    'Piano': ['piano', 'piano solo', 'classical', 'jazz'],
+    'Electric Piano': ['electric piano', 'jazz', 'soul', 'funk'],
+    'Accordion': ['accordion', 'folk', 'polka', 'world'],
+    'Pipe Organ': ['pipe organ', 'classical', 'sacred', 'baroque'],
+    'Harpsichord': ['harpsichord', 'baroque', 'classical', 'renaissance'],
+    'Melodica': ['melodica', 'dub', 'reggae', 'experimental'],
+    'Celesta': ['celesta', 'classical', 'orchestral', 'ethereal'],
+
+    // Wind instruments
+    'Saxophone': ['saxophone', 'jazz', 'tenor saxophone', 'alto saxophone'],
+    'Trumpet': ['trumpet', 'jazz', 'brass', 'fanfare'],
+    'French Horn': ['french horn', 'classical', 'brass', 'orchestral'],
+    'Clarinet': ['clarinet', 'classical', 'jazz', 'woodwind'],
+    'Flute': ['flute', 'classical', 'transverse flute', 'woodwind'],
+    'Trombone': ['trombone', 'jazz', 'brass', 'swing'],
+    'Tuba': ['tuba', 'brass', 'classical', 'marching band'],
+    'Oboe': ['oboe', 'classical', 'woodwind', 'baroque'],
+    'Pan Flute': ['world', 'new age', 'andean', 'folk'],
+    'Harmonica': ['harmonica', 'blues', 'folk', 'country'],
+    'Bagpipes': ['bagpipe', 'celtic', 'folk', 'traditional'],
+    'Didgeridoo': ['didgeridoo', 'aboriginal', 'world', 'ambient'],
+
+    // Percussion instruments  
+    'Drum Kit': ['drums', 'drums (drum set)', 'rock', 'rhythmic'],
+    'Bongos': ['bongos', 'latin', 'percussion', 'world'],
+    'Conga Drum': ['congas', 'latin', 'percussion', 'afro-cuban'],
+    'Maracas': ['maracas', 'latin', 'percussion', 'tropical'],
+    'Tambourine': ['tambourine', 'folk', 'percussion', 'rhythmic'],
+    'Xylophone': ['xylophone', 'percussion', 'orchestral', 'melodic'],
+    'Gong': ['gong', 'ambient', 'world', 'meditation'],
+    'Triangle': ['triangle', 'orchestral', 'percussion', 'classical'],
+    'Steel Drums': ['steel band', 'caribbean', 'tropical', 'percussion'],
+    'Cowbell': ['cowbell', 'latin', 'percussion', 'salsa'],
+    'Castanets': ['percussion', 'spanish', 'flamenco', 'dance'],
+    'Cymbals': ['cymbal', 'orchestral', 'percussion', 'dramatic'],
+
+    // Electronic instruments
+    'Synthesizer': ['synthesizer', 'electronic', 'synthwave', 'ambient'],
+    'DJ Mixer': ['electronic', 'dance', 'techno', 'house'],
+    'Drum Machine': ['drum machine', 'electronic', 'beats', 'hip hop'],
+    'Theremin': ['theremin', 'electronic', 'experimental', 'sci-fi'],
+    'Sampler': ['sampler', 'electronic', 'hip hop', 'experimental'],
+    'Vocoder': ['vocoder', 'electronic', 'robot', 'funk'],
+    'Keytar': ['electronic', 'synthpop', '1980s', 'rock'],
+
+    // Vocal
+    'Microphone': ['vocal', 'singing', 'pop', 'performance'],
+    'Megaphone': ['vocal', 'punk', 'protest', 'aggressive'],
+    'Beatboxing': ['beatboxing', 'vocal', 'hip hop', 'rhythm'],
+    'Yodeling': ['yodeling', 'folk', 'country', 'traditional'],
+    'Opera Singing': ['opera', 'classical', 'vocal', 'dramatic'],
+    'Whistling': ['whistling', 'folk', 'playful', 'acoustic']
+  };
+
+  // Add instrument-specific tags first (highest priority)
+  const instrumentTags = instrumentTagMap[instrument.name] || [instrument.name.toLowerCase()];
+  tags.push(...instrumentTags);
   
-  // Add category-based characteristics to ensure instrument prominence
+  // Add category-based characteristics using actual Sonauto tags
   const categoryTags: Record<string, string[]> = {
-    'String': ['strings', 'melodic', 'acoustic'],
-    'Wind': ['wind instruments', 'brass', 'woodwind'],
-    'Percussion': ['rhythmic', 'drums', 'beats'],
-    'Keyboard': ['piano', 'keys', 'harmonic'],
-    'Electronic': ['electronic', 'synthesized', 'digital'],
-    'Vocal': ['vocals', 'singing', 'voice']
+    'String': ['strings', 'melodic', 'acoustic', 'chamber'],
+    'Wind': ['woodwind', 'brass', 'wind instruments', 'orchestral'], 
+    'Percussion': ['rhythmic', 'percussion', 'beats', 'drums'],
+    'Keyboard': ['piano', 'keyboard', 'harmonic', 'classical'],
+    'Electronic': ['electronic', 'synthesized', 'digital', 'ambient'],
+    'Vocal': ['vocal', 'singing', 'voice', 'melodic']
   };
   
   if (categoryTags[instrument.category]) {
     tags.push(...categoryTags[instrument.category]);
   }
 
-  // Genre-based tags
+  // Genre-based tags using actual Sonauto tags
   const genreTags: Record<string, string[]> = {
-    'rock': ['rock', 'electric guitar', 'drums'],
-    'pop': ['pop', 'catchy', 'melodic'],
-    'jazz': ['jazz', 'saxophone', 'piano'],
-    'folk': ['folk', 'acoustic guitar', 'harmonica'],
-    'electronic': ['electronic', 'synthesizer', 'drum machine'],
-    'classical': ['classical', 'orchestral', 'piano'],
-    'blues': ['blues', 'guitar', 'harmonica'],
-    'country': ['country', 'acoustic guitar', 'fiddle'],
-    'hip-hop': ['hip hop', 'rap', 'beat'],
-    'reggae': ['reggae', 'guitar', 'drums'],
-    'funk': ['funk', 'bass', 'drums'],
-    'soul': ['soul', 'piano', 'vocals'],
-    'r&b': ['r&b', 'smooth', 'vocals'],
-    'metal': ['metal', 'heavy', 'electric guitar'],
-    'punk': ['punk', 'fast', 'electric guitar'],
-    'indie': ['indie', 'alternative', 'guitar'],
-    'ambient': ['ambient', 'atmospheric', 'synthesizer'],
-    'world': ['world music', 'ethnic', 'percussion']
+    'rock': ['rock', 'classic rock', 'melodic', 'energetic'],
+    'pop': ['pop', 'melodic', 'catchy', 'contemporary'],
+    'jazz': ['jazz', 'swing', 'smooth jazz', 'instrumental'],
+    'folk': ['folk', 'acoustic', 'traditional', 'storytelling'],
+    'electronic': ['electronic', 'ambient', 'experimental electronic', 'atmospheric'],
+    'classical': ['classical', 'orchestral', 'chamber', 'baroque'],
+    'blues': ['blues', 'soulful', 'emotional', 'traditional'],
+    'country': ['country', 'americana', 'traditional', 'acoustic'],
+    'hip-hop': ['hip hop', 'rhythmic', 'urban', 'beats'],
+    'reggae': ['reggae', 'roots reggae', 'rhythmic', 'caribbean'],
+    'funk': ['funk', 'groove', 'rhythmic', 'bass'],
+    'soul': ['soul', 'soulful', 'emotional', 'vocal'],
+    'r&b': ['r&b', 'smooth', 'contemporary r&b', 'melodic'],
+    'metal': ['metal', 'heavy metal', 'aggressive', 'powerful'],
+    'punk': ['punk', 'energetic', 'fast', 'rebellious'],
+    'indie': ['indie', 'alternative', 'independent', 'eclectic'],
+    'ambient': ['ambient', 'atmospheric', 'meditative', 'ethereal'],
+    'world': ['world', 'ethnic', 'traditional', 'global']
   };
 
-  // Mood-based tags
+  // Mood-based tags using actual Sonauto tags
   const moodTags: Record<string, string[]> = {
-    'energetic': ['energetic', 'upbeat', 'dynamic'],
-    'melancholic': ['melancholic', 'sad', 'emotional'],
-    'joyful': ['joyful', 'happy', 'uplifting'],
-    'mysterious': ['mysterious', 'dark', 'atmospheric'],
-    'romantic': ['romantic', 'love', 'soft'],
-    'aggressive': ['aggressive', 'intense', 'powerful'],
-    'peaceful': ['peaceful', 'calm', 'serene'],
-    'nostalgic': ['nostalgic', 'retro', 'vintage'],
-    'dramatic': ['dramatic', 'epic', 'cinematic'],
-    'playful': ['playful', 'fun', 'light']
+    'energetic': ['energetic', 'uplifting', 'powerful', 'anthemic'],
+    'melancholic': ['melancholic', 'sad', 'emotional', 'longing'],
+    'joyful': ['happy', 'joyful', 'uplifting', 'optimistic'],
+    'mysterious': ['mysterious', 'dark', 'atmospheric', 'ominous'],
+    'romantic': ['romantic', 'love', 'sentimental', 'passionate'],
+    'aggressive': ['aggressive', 'angry', 'intense', 'heavy'],
+    'peaceful': ['peaceful', 'calm', 'serene', 'relaxing'],
+    'nostalgic': ['nostalgic', 'bittersweet', 'vintage', 'melancholy'],
+    'dramatic': ['dramatic', 'epic', 'cinematic', 'powerful'],
+    'playful': ['playful', 'fun', 'quirky', 'humorous'],
+    'passionate': ['passionate', 'intense', 'emotional', 'powerful']
   };
 
-  // Tempo-based tags
+  // Tempo-based tags using actual Sonauto tags
   const tempoTags: Record<string, string[]> = {
-    'very fast': ['very fast', 'rapid', 'intense'],
-    'fast': ['fast', 'upbeat', 'energetic'],
-    'moderate': ['moderate', 'steady', 'balanced'],
-    'slow': ['slow', 'relaxed', 'gentle'],
-    'very slow': ['very slow', 'lento', 'peaceful']
+    'very fast': ['fast', 'energetic', 'intense', 'rapid'],
+    'fast': ['fast', 'upbeat', 'energetic', 'rhythmic'],
+    'moderate': ['moderate', 'steady', 'balanced', 'groove'],
+    'slow': ['slow', 'mellow', 'relaxed', 'gentle'],
+    'very slow': ['slow', 'peaceful', 'meditative', 'ambient']
   };
 
-  // Add genre tags, but avoid conflicts with selected instrument
+  // Add genre tags (all are compatible since they're now style-based, not instrument-specific)
   if (genreTags[genre.toLowerCase()]) {
-    const genreTagsForStyle = genreTags[genre.toLowerCase()].filter(tag => {
-      // Keep the tag if it matches the selected instrument, or if it's not an instrument-specific tag
-      return tag === instrument.name.toLowerCase() || 
-             (!tag.includes('guitar') && !tag.includes('piano') && !tag.includes('saxophone') && !tag.includes('drums'));
-    });
-    tags.push(...genreTagsForStyle);
+    tags.push(...genreTags[genre.toLowerCase()]);
   }
 
   // Add mood tags
@@ -171,8 +241,17 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
     tags.push(...tempoTags[tempo.toLowerCase()]);
   }
 
-  // Remove duplicates and limit to reasonable number
-  return [...new Set(tags)].slice(0, 10);
+  // Remove duplicates, prioritize instrument tags, and limit to optimal number for Sonauto
+  const uniqueTags = [...new Set(tags)];
+  
+  // Prioritize tags: instrument-specific first, then category, then style (genre/mood/tempo)
+  const instrumentSpecificTags = uniqueTags.slice(0, 4); // First 4 are instrument-specific
+  const otherTags = uniqueTags.slice(4);
+  
+  // Combine with priority order and limit to 8 tags (optimal for Sonauto)
+  const finalTags = [...instrumentSpecificTags, ...otherTags].slice(0, 8);
+  
+  return finalTags;
 };
 
 // Helper function to convert tempo description to BPM
