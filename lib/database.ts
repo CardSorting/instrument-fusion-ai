@@ -1,10 +1,29 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import fs from 'fs';
 
-const dbPath = process.env.NODE_ENV === 'production' 
-  ? '/data/instrument-fusion.db' 
-  : path.join(process.cwd(), 'db', 'instrument-fusion.db');
-const db = new Database(dbPath);
+let dbPath: string;
+let db: Database.Database;
+
+try {
+  dbPath = process.env.NODE_ENV === 'production' 
+    ? '/data/instrument-fusion.db' 
+    : path.join(process.cwd(), 'db', 'instrument-fusion.db');
+
+  // Ensure directory exists (only for development)
+  if (process.env.NODE_ENV !== 'production') {
+    const dbDir = path.dirname(dbPath);
+    if (!fs.existsSync(dbDir)) {
+      fs.mkdirSync(dbDir, { recursive: true });
+    }
+  }
+
+  db = new Database(dbPath);
+} catch (error) {
+  // If we can't create the database file (e.g., during build), use in-memory database
+  console.warn('Using in-memory database due to:', error);
+  db = new Database(':memory:');
+}
 
 // Create tables if they don't exist
 export function initializeDatabase() {

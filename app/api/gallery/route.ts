@@ -2,6 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import db from '@/lib/database';
 import '@/lib/serverInit'; // Initialize server on first import
 
+interface DatabaseGeneration {
+  id: number;
+  instrument1_name: string;
+  instrument1_emoji: string;
+  instrument1_category: string;
+  generated_image: string;
+  generated_video: string;
+  created_at: string;
+  audio_url: string;
+  lyrics: string;
+  mood: string;
+  genre: string;
+  tempo: string;
+  tags: string;
+  song_file_name: string;
+}
+
 export async function GET(request: NextRequest) {
   try {
     // Get completed generations (combinations that have both video and song)
@@ -27,7 +44,7 @@ export async function GET(request: NextRequest) {
         AND s.audio_url IS NOT NULL
       ORDER BY c.created_at DESC
       LIMIT 50
-    `).all();
+    `).all() as DatabaseGeneration[];
 
     // Transform the data to match the frontend expectations
     const formattedGenerations = completedGenerations.map(gen => ({
