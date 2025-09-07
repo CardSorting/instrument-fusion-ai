@@ -169,7 +169,7 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
     'Flute': ['flute', 'classical', 'transverse flute', 'woodwind'],
     'Trombone': ['trombone', 'jazz', 'brass', 'swing'],
     'Tuba': ['tuba', 'brass', 'classical', 'marching band'],
-    'Oboe': ['oboe', 'classical', 'woodwind', 'baroque'],
+    'Oboe': ['oboe', 'classical', 'baroque', 'woodwind'],
     'Pan Flute': ['world', 'new age', 'andean', 'folk'],
     'Harmonica': ['harmonica', 'blues', 'folk', 'country'],
     'Bagpipes': ['bagpipe', 'celtic', 'folk', 'traditional'],
@@ -215,10 +215,10 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
   const categoryTags: Record<string, string[]> = {
     'String': ['strings', 'melodic', 'acoustic', 'chamber'],
     'Wind': ['woodwind', 'brass', 'wind instruments', 'orchestral'], 
-    'Percussion': ['rhythmic', 'percussion', 'beats', 'drums'],
-    'Keyboard': ['piano', 'keyboard', 'harmonic', 'classical'],
-    'Electronic': ['electronic', 'synthesized', 'digital', 'ambient'],
-    'Vocal': ['vocal', 'singing', 'voice', 'melodic']
+    'Percussion': ['percussion', 'drums', 'rhythmic'],
+    'Keyboard': ['piano', 'keyboard', 'classical'],
+    'Electronic': ['electronic', 'ambient'],
+    'Vocal': ['vocal', 'melodic']
   };
   
   if (categoryTags[instrument.category]) {
@@ -254,19 +254,19 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
     'joyful': ['happy', 'joyful', 'uplifting', 'optimistic'],
     'mysterious': ['mysterious', 'dark', 'atmospheric', 'ominous'],
     'romantic': ['romantic', 'love', 'sentimental', 'passionate'],
-    'aggressive': ['aggressive', 'angry', 'intense', 'heavy'],
+    'aggressive': ['aggressive', 'angry', 'heavy'],
     'peaceful': ['peaceful', 'calm', 'serene', 'relaxing'],
     'nostalgic': ['nostalgic', 'bittersweet', 'vintage', 'melancholy'],
     'dramatic': ['dramatic', 'epic', 'cinematic', 'powerful'],
     'playful': ['playful', 'fun', 'quirky', 'humorous'],
-    'passionate': ['passionate', 'intense', 'emotional', 'powerful']
+    'passionate': ['passionate', 'emotional', 'powerful']
   };
 
   // Tempo-based tags using actual Sonauto tags
   const tempoTags: Record<string, string[]> = {
-    'very fast': ['fast', 'energetic', 'intense', 'rapid'],
-    'fast': ['fast', 'upbeat', 'energetic', 'rhythmic'],
-    'moderate': ['moderate', 'steady', 'balanced', 'groove'],
+    'very fast': ['fast', 'energetic', 'upbeat'],
+    'fast': ['fast', 'upbeat', 'energetic'],
+    'moderate': ['groove', 'upbeat'],
     'slow': ['slow', 'mellow', 'relaxed', 'gentle'],
     'very slow': ['slow', 'peaceful', 'meditative', 'ambient']
   };
@@ -289,12 +289,23 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
   // Remove duplicates, prioritize instrument tags, and limit to optimal number for Sonauto
   const uniqueTags = [...new Set(tags)];
   
+  // List of known invalid tags to filter out (tags that Sonauto doesn't recognize)
+  const invalidTags = [
+    'moderate', 'balanced', 'steady', 'harmonic', 'synthesized', 
+    'digital', 'voice', 'rapid'
+  ];
+  
+  // Filter out invalid tags
+  const validTags = uniqueTags.filter(tag => !invalidTags.includes(tag));
+  
   // Prioritize tags: instrument-specific first, then category, then style (genre/mood/tempo)
-  const instrumentSpecificTags = uniqueTags.slice(0, 4); // First 4 are instrument-specific
-  const otherTags = uniqueTags.slice(4);
+  const instrumentSpecificTags = validTags.slice(0, 4); // First 4 are instrument-specific
+  const otherTags = validTags.slice(4);
   
   // Combine with priority order and limit to 8 tags (optimal for Sonauto)
   const finalTags = [...instrumentSpecificTags, ...otherTags].slice(0, 8);
+  
+  console.log('Generated tags for Sonauto:', finalTags);
   
   return finalTags;
 };
