@@ -28,6 +28,9 @@ export const generateSongWithSonauto = async (
   if (!FAL_KEY) {
     throw new Error("FAL_KEY environment variable is not set.");
   }
+  
+  console.log("FAL_KEY is configured:", !!FAL_KEY);
+  console.log("FAL client configured:", !!fal);
 
   try {
     onProgress?.("Preparing song generation...");
@@ -37,17 +40,21 @@ export const generateSongWithSonauto = async (
     
     onProgress?.("Submitting request to Sonauto...");
 
+    const inputParams = {
+      tags: tags,
+      lyrics_prompt: analysis.lyrics,
+      prompt_strength: 2.0,
+      balance_strength: 0.7,
+      num_songs: 1,
+      output_format: "mp3",
+      output_bit_rate: 320,
+      bpm: convertTempoToBPM(analysis.tempo)
+    };
+    
+    console.log("Sonauto input parameters:", JSON.stringify(inputParams, null, 2));
+
     const result = await fal.subscribe("sonauto/v2/text-to-music", {
-      input: {
-        tags: tags,
-        lyrics_prompt: analysis.lyrics,
-        prompt_strength: 2.0,
-        balance_strength: 0.7,
-        num_songs: 1,
-        output_format: "mp3",
-        output_bit_rate: "320",
-        bpm: convertTempoToBPM(analysis.tempo)
-      },
+      input: inputParams,
       logs: true,
       onQueueUpdate: (update) => {
         if (update.status === "IN_PROGRESS") {
@@ -61,10 +68,38 @@ export const generateSongWithSonauto = async (
       },
     });
 
-    const audioData = result?.data?.audio;
+    console.log("Full Sonauto response:", JSON.stringify(result, null, 2));
+    
+    // Check if result exists and has the expected structure
+    if (!result) {
+      throw new Error("No response received from Sonauto API");
+    }
+    
+    if (!result.data) {
+      console.error("Sonauto response missing data field:", result);
+      throw new Error("Sonauto API response missing data field");
+    }
+    
+    const audioArray = result.data.audio;
+    if (!audioArray || !Array.isArray(audioArray) || audioArray.length === 0) {
+      console.error("Sonauto response missing or invalid audio array:", {
+        hasData: !!result.data,
+        dataKeys: Object.keys(result.data),
+        audioType: typeof result.data.audio,
+        audioIsArray: Array.isArray(result.data.audio),
+        audioLength: Array.isArray(result.data.audio) ? result.data.audio.length : 'N/A',
+        fullResult: result
+      });
+      throw new Error("Sonauto API response missing or invalid audio array");
+    }
+    
+    const audioData = audioArray[0]; // Get the first audio file
     if (!audioData || !audioData.url) {
-      console.error("Sonauto response:", result);
-      throw new Error("Failed to generate song. The API did not return an audio URL.");
+      console.error("Sonauto response missing audio URL:", {
+        audioData: audioData,
+        fullResult: result
+      });
+      throw new Error("Sonauto API response missing audio URL");
     }
 
     return {
@@ -77,6 +112,20 @@ export const generateSongWithSonauto = async (
     };
   } catch (error) {
     console.error('Error in generateSongWithSonauto:', error);
+    
+    // Log additional error details for debugging
+    if (error && typeof error === 'object') {
+      if ('message' in error) {
+        console.error('Error message:', error.message);
+      }
+      if ('status' in error) {
+        console.error('Error status:', error.status);
+      }
+      if ('response' in error) {
+        console.error('Error response:', error.response);
+      }
+    }
+    
     throw new Error(`Failed to generate song: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 };
@@ -90,7 +139,7 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
     // String instruments from Sonauto tags
     'Guitar': ['guitar', 'acoustic guitar', 'electric guitar', 'strings'],
     'Acoustic Guitar': ['acoustic guitar', 'guitar', 'fingerstyle guitar', 'acoustic'],
-    'Electric Guitar': ['electric guitar', 'guitar', 'electric', 'rock'],
+    'Electric Guitar': ['electric guitar', 'guitar', 'rock'],
     'Violin': ['violin', 'strings', 'classical', 'violin concertos'],
     'Cello': ['cello', 'strings', 'classical', 'chamber'],
     'Double Bass': ['double bass', 'bass', 'jazz', 'strings'],
