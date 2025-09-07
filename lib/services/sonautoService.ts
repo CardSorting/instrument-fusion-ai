@@ -35,14 +35,10 @@ export const generateSongWithSonauto = async (
     // Convert genre and mood to Sonauto tags, including the selected instrument
     const tags = convertToSonautoTags(analysis.genre, analysis.mood, analysis.tempo, instrument);
     
-    // Create the prompt for Sonauto that emphasizes the selected instrument
-    const prompt = `A ${analysis.genre} song featuring ${instrument.name} as the main instrument, with a ${analysis.mood} mood and ${analysis.tempo} tempo. The ${instrument.name} leads the melody while supported by ${analysis.instruments.join(', ')}. Story: ${analysis.description}`;
-
     onProgress?.("Submitting request to Sonauto...");
 
     const result = await fal.subscribe("sonauto/v2/text-to-music", {
       input: {
-        prompt: prompt,
         tags: tags,
         lyrics_prompt: analysis.lyrics,
         prompt_strength: 2.0,
