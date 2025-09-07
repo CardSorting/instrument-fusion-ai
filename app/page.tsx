@@ -179,24 +179,6 @@ const App: React.FC = () => {
     }
   }, [generatedResult]);
 
-  const handleReset = () => {
-    setSelectedInstrument(null);
-    setGeneratedResult(null);
-    setError(null);
-    setIsLoading(false);
-    setUserPhoto(null);
-    setCurrentJobId(null);
-    setJobProgress(null);
-    setCurrentCombinationId(null);
-    setCurrentStep(1);
-    setCanvasData([]);
-    
-    // Clear localStorage
-    localStorage.removeItem('currentCombinationId');
-    localStorage.removeItem('currentJobId');
-    localStorage.removeItem('currentStep');
-    localStorage.removeItem('generatedResult');
-  };
 
   const handleCanvasUpdate = (newCanvasData: CanvasElement[]) => {
     setCanvasData(newCanvasData);
@@ -454,7 +436,32 @@ const App: React.FC = () => {
   const canGenerateVideo = currentCombinationId && generatedResult && !isLoading && !generatedResult.videoUrl;
   const canGenerateSong = currentCombinationId && generatedResult && selectedInstrument && !isGeneratingSong && !generatedSong;
 
-  // Determine current step for progress indicator (removed - using state instead)
+  // Reset function to start over with new generation
+  const handleReset = useCallback(async () => {
+    // The current generation is already saved in the database through the normal workflow
+    // We just need to reset the UI state to allow creating a new generation
+
+    // Reset all state
+    setSelectedInstrument(null);
+    setGeneratedResult(null);
+    setGeneratedSong(null);
+    setUserPhoto(null);
+    setCurrentCombinationId(null);
+    setCurrentJobId(null);
+    setSongJobId(null);
+    setCanvasData([]);
+    setCurrentStep(1);
+    setIsLoading(false);
+    setIsGeneratingSong(false);
+    setJobProgress(null);
+    setError(null);
+
+    // Clear localStorage
+    localStorage.removeItem('currentCombinationId');
+    localStorage.removeItem('currentJobId');
+    localStorage.removeItem('currentStep');
+    localStorage.removeItem('generatedResult');
+  }, []);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 text-gray-100 font-sans p-4 sm:p-6 lg:p-8 relative overflow-hidden">
@@ -516,10 +523,13 @@ const App: React.FC = () => {
             onRandomizeInstrument={handleRandomize}
             canvasData={canvasData}
             onCanvasUpdate={handleCanvasUpdate}
+            onReset={handleReset}
           />
         </main>
 
-        <HistoryDisplay />
+        <div data-history-section>
+          <HistoryDisplay />
+        </div>
         
         <footer className="text-center mt-16 relative z-10">
           <div className="bg-white/5 backdrop-blur-xl rounded-2xl p-6 border border-white/10">

@@ -52,6 +52,7 @@ interface StepperProps {
   onRandomizeInstrument?: () => void;
   canvasData?: CanvasElement[];
   onCanvasUpdate?: (canvasData: CanvasElement[]) => void;
+  onReset?: () => void;
 }
 
 const Stepper: React.FC<StepperProps> = ({
@@ -83,6 +84,7 @@ const Stepper: React.FC<StepperProps> = ({
   onRandomizeInstrument,
   canvasData,
   onCanvasUpdate,
+  onReset,
 }) => {
   const steps = [
     {
@@ -498,6 +500,38 @@ const Stepper: React.FC<StepperProps> = ({
                     song={generatedSong}
                   />
                 )}
+
+                {/* Success Actions */}
+                <div className="bg-gradient-to-r from-teal-500/10 to-purple-500/10 rounded-xl p-6 border border-teal-500/20">
+                  <div className="text-center space-y-4">
+                    <h3 className="text-xl font-bold text-white mb-4">What's Next?</h3>
+                    <p className="text-slate-300 text-sm mb-6">
+                      Your creation has been saved to your gallery. Ready to create another masterpiece?
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                      <button
+                        onClick={onReset}
+                        className="px-8 py-4 bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-400 hover:to-teal-500 text-white font-bold rounded-xl transition-all duration-300 transform hover:scale-105 hover:-translate-y-1 shadow-xl hover:shadow-teal-500/30 flex items-center gap-3 justify-center"
+                      >
+                        <SparklesIcon className="w-5 h-5" />
+                        Create Another Video
+                      </button>
+                      <button
+                        onClick={() => {
+                          // Scroll to history section
+                          const historySection = document.querySelector('[data-history-section]');
+                          if (historySection) {
+                            historySection.scrollIntoView({ behavior: 'smooth' });
+                          }
+                        }}
+                        className="px-8 py-4 bg-slate-700/40 hover:bg-slate-600/60 text-slate-200 hover:text-white font-bold rounded-xl transition-all duration-300 transform hover:scale-105 border border-slate-600/50 hover:border-slate-500 flex items-center gap-3 justify-center"
+                      >
+                        <span className="text-lg">📁</span>
+                        View My Gallery
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
