@@ -30,7 +30,7 @@ export const analyzeImageForSong = async (
   try {
     const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
-    const prompt = `You are a creative songwriter and music producer. Analyze this image of a musician playing a ${instrument.name} and write a complete song about what you see.
+    const prompt = `You are a creative songwriter and music producer. Analyze this image of a musician playing a ${instrument.name} (${instrument.category} instrument) and write a complete song that authentically captures the sound and character of this instrument.
 
 The image shows a musician with a ${instrument.name}. Look at:
 - The setting and atmosphere
@@ -39,13 +39,19 @@ The image shows a musician with a ${instrument.name}. Look at:
 - The overall mood and energy
 - Any visual elements that tell a story
 
+IMPORTANT: The song must authentically represent the ${instrument.name}. Consider:
+- ${instrument.category} instruments have specific tonal qualities and playing techniques
+- The musical genre should complement the ${instrument.name}'s natural sound
+- The tempo should match what works well for ${instrument.name}
+- Additional instruments should harmonize with ${instrument.name}, not overshadow it
+
 Write a complete song with:
-1. **Lyrics**: 2-3 verses and a chorus that capture the story, mood, and energy of the scene
-2. **Mood**: The emotional tone (e.g., "energetic", "melancholic", "joyful", "mysterious")
-3. **Genre**: The musical style (e.g., "rock", "folk", "jazz", "electronic", "classical")
-4. **Tempo**: The speed (e.g., "fast", "moderate", "slow", "very fast")
-5. **Instruments**: Additional instruments that would complement the ${instrument.name} (e.g., ["drums", "bass", "guitar"])
-6. **Description**: A brief description of what the song is about
+1. **Lyrics**: 2-3 verses and a chorus that capture the story, mood, and energy of the scene, referencing the ${instrument.name} specifically
+2. **Mood**: The emotional tone that suits ${instrument.name} (e.g., "energetic", "melancholic", "joyful", "mysterious")
+3. **Genre**: The musical style that best showcases ${instrument.name} (e.g., "rock", "folk", "jazz", "electronic", "classical")
+4. **Tempo**: The speed that complements ${instrument.name}'s natural playing style (e.g., "fast", "moderate", "slow", "very fast")
+5. **Instruments**: Additional instruments that would complement and support the ${instrument.name}, ensuring it remains the focal point
+6. **Description**: A brief description focusing on how the ${instrument.name} drives the musical story
 
 Format your response as JSON:
 {
@@ -81,14 +87,26 @@ Make the lyrics engaging, emotional, and tell a story that connects to what you 
       }
     } catch (parseError) {
       console.error("Failed to parse JSON from Gemini response:", text);
-      // Fallback: create a basic song analysis
+      // Fallback: create a basic song analysis that reflects the instrument
+      const defaultGenre = instrument.category === 'String' ? 'folk' :
+                           instrument.category === 'Wind' ? 'jazz' :
+                           instrument.category === 'Percussion' ? 'world' :
+                           instrument.category === 'Electronic' ? 'electronic' :
+                           instrument.category === 'Keyboard' ? 'classical' : 'folk';
+      
+      const supportingInstruments = instrument.category === 'String' ? ['acoustic guitar', 'piano'] :
+                                  instrument.category === 'Wind' ? ['piano', 'double bass'] :
+                                  instrument.category === 'Percussion' ? ['guitar', 'bass'] :
+                                  instrument.category === 'Electronic' ? ['synthesizer', 'drum machine'] :
+                                  instrument.category === 'Keyboard' ? ['strings', 'woodwinds'] : ['guitar', 'drums'];
+      
       songAnalysis = {
-        lyrics: `Verse 1:\nPlaying my ${instrument.name} with all my heart\nLost in the music, this is where I start\n\nChorus:\nThis is my moment, this is my song\nWith every note, I know I belong\n\nVerse 2:\nThe melody flows through my soul\nThis instrument makes me feel whole\n\nChorus:\nThis is my moment, this is my song\nWith every note, I know I belong`,
-        mood: "energetic",
-        genre: "rock",
+        lyrics: `Verse 1:\nMy ${instrument.name} sings its ancient song\n${instrument.category} magic all along\nEvery note carries stories untold\nIn my hands, the music unfolds\n\nChorus:\nThis ${instrument.name} and me, we're one\nOur musical journey has just begun\nWith every chord, with every sound\nIn this moment, I am found\n\nVerse 2:\nThe ${instrument.name} speaks what words cannot say\nGuiding my soul in its own special way\nFrom ${instrument.category} traditions of old\nA new story is waiting to be told\n\nChorus:\nThis ${instrument.name} and me, we're one\nOur musical journey has just begun\nWith every chord, with every sound\nIn this moment, I am found`,
+        mood: "passionate",
+        genre: defaultGenre,
         tempo: "moderate",
-        instruments: ["drums", "bass"],
-        description: `A song about a passionate musician playing the ${instrument.name}`
+        instruments: supportingInstruments,
+        description: `A heartfelt ${defaultGenre} song showcasing the unique voice of the ${instrument.name}, a ${instrument.category} instrument with rich tonal qualities`
       };
     }
 

@@ -1,5 +1,6 @@
 import { fal } from "@fal-ai/client";
 import type { SongAnalysis } from "./geminiService";
+import type { Instrument } from "../types";
 
 // Safely access environment variables to avoid "process is not defined" errors in the browser.
 const FAL_KEY = typeof process !== 'undefined' ? process.env.FAL_KEY : undefined;
@@ -21,6 +22,7 @@ export interface SongGenerationResult {
 
 export const generateSongWithSonauto = async (
   analysis: SongAnalysis,
+  instrument: { name: string; category: string },
   onProgress?: (message: string) => void
 ): Promise<SongGenerationResult> => {
   if (!FAL_KEY) {
@@ -30,11 +32,11 @@ export const generateSongWithSonauto = async (
   try {
     onProgress?.("Preparing song generation...");
 
-    // Convert genre and mood to Sonauto tags
-    const tags = convertToSonautoTags(analysis.genre, analysis.mood, analysis.tempo);
+    // Convert genre and mood to Sonauto tags, including the selected instrument
+    const tags = convertToSonautoTags(analysis.genre, analysis.mood, analysis.tempo, instrument);
     
-    // Create the prompt for Sonauto
-    const prompt = `A ${analysis.genre} song with a ${analysis.mood} mood and ${analysis.tempo} tempo. The song features ${analysis.instruments.join(', ')} and tells the story: ${analysis.description}`;
+    // Create the prompt for Sonauto that emphasizes the selected instrument
+    const prompt = `A ${analysis.genre} song featuring ${instrument.name} as the main instrument, with a ${analysis.mood} mood and ${analysis.tempo} tempo. The ${instrument.name} leads the melody while supported by ${analysis.instruments.join(', ')}. Story: ${analysis.description}`;
 
     onProgress?.("Submitting request to Sonauto...");
 
@@ -83,9 +85,26 @@ export const generateSongWithSonauto = async (
   }
 };
 
-// Helper function to convert genre, mood, and tempo to Sonauto tags
-const convertToSonautoTags = (genre: string, mood: string, tempo: string): string[] => {
+// Helper function to convert genre, mood, tempo, and instrument to Sonauto tags
+const convertToSonautoTags = (genre: string, mood: string, tempo: string, instrument: { name: string; category: string }): string[] => {
   const tags: string[] = [];
+  
+  // Always include the selected instrument as the primary tag
+  tags.push(instrument.name.toLowerCase());
+  
+  // Add category-based characteristics to ensure instrument prominence
+  const categoryTags: Record<string, string[]> = {
+    'String': ['strings', 'melodic', 'acoustic'],
+    'Wind': ['wind instruments', 'brass', 'woodwind'],
+    'Percussion': ['rhythmic', 'drums', 'beats'],
+    'Keyboard': ['piano', 'keys', 'harmonic'],
+    'Electronic': ['electronic', 'synthesized', 'digital'],
+    'Vocal': ['vocals', 'singing', 'voice']
+  };
+  
+  if (categoryTags[instrument.category]) {
+    tags.push(...categoryTags[instrument.category]);
+  }
 
   // Genre-based tags
   const genreTags: Record<string, string[]> = {
@@ -132,9 +151,14 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string): strin
     'very slow': ['very slow', 'lento', 'peaceful']
   };
 
-  // Add genre tags
+  // Add genre tags, but avoid conflicts with selected instrument
   if (genreTags[genre.toLowerCase()]) {
-    tags.push(...genreTags[genre.toLowerCase()]);
+    const genreTagsForStyle = genreTags[genre.toLowerCase()].filter(tag => {
+      // Keep the tag if it matches the selected instrument, or if it's not an instrument-specific tag
+      return tag === instrument.name.toLowerCase() || 
+             (!tag.includes('guitar') && !tag.includes('piano') && !tag.includes('saxophone') && !tag.includes('drums'));
+    });
+    tags.push(...genreTagsForStyle);
   }
 
   // Add mood tags

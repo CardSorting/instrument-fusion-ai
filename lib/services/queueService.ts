@@ -527,8 +527,8 @@ const songWorker = new Worker('song-generation', async (job: Job<GenerateSongJob
     
     await updateJobProgress(jobId, 'processing', 40, 'Song analysis complete, generating music...');
     
-    // Step 2: Generate song with Sonauto
-    const songResult = await generateSongWithSonauto(songAnalysis, (message) => {
+    // Step 2: Generate song with Sonauto, passing the instrument for better music generation
+    const songResult = await generateSongWithSonauto(songAnalysis, instrument, (message) => {
       updateJobProgress(jobId, 'processing', 50, message);
     });
     
