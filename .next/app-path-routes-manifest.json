@@ -1,11 +1,11 @@
 {
-  "/_not-found/page": "/_not-found",
   "/api/combinations/route": "/api/combinations",
   "/api/gallery/route": "/api/gallery",
   "/api/generate-song/route": "/api/generate-song",
   "/api/generate-video/route": "/api/generate-video",
   "/api/history/route": "/api/history",
-  "/api/jobs/route": "/api/jobs",
   "/api/jobs/[jobId]/route": "/api/jobs/[jobId]",
+  "/api/jobs/route": "/api/jobs",
+  "/_not-found/page": "/_not-found",
   "/page": "/"
 }
