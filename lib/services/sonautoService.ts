@@ -209,6 +209,7 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
 
   // Add instrument-specific tags first (highest priority)
   const instrumentTags = instrumentTagMap[instrument.name] || [instrument.name.toLowerCase()];
+  console.log('Adding instrument tags:', instrumentTags);
   tags.push(...instrumentTags);
   
   // Add category-based characteristics using actual Sonauto tags
@@ -283,8 +284,11 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
 
   // Add tempo tags
   if (tempoTags[tempo.toLowerCase()]) {
+    console.log(`Adding tempo tags for ${tempo}:`, tempoTags[tempo.toLowerCase()]);
     tags.push(...tempoTags[tempo.toLowerCase()]);
   }
+
+  console.log('All tags before filtering:', tags);
 
   // Remove duplicates, prioritize instrument tags, and limit to optimal number for Sonauto
   const uniqueTags = [...new Set(tags)];
@@ -305,7 +309,9 @@ const convertToSonautoTags = (genre: string, mood: string, tempo: string, instru
   // Combine with priority order and limit to 8 tags (optimal for Sonauto)
   const finalTags = [...instrumentSpecificTags, ...otherTags].slice(0, 8);
   
-  console.log('Generated tags for Sonauto:', finalTags);
+  console.log('Tags before filtering:', uniqueTags);
+  console.log('Tags after filtering:', validTags);
+  console.log('Final generated tags for Sonauto:', finalTags);
   
   return finalTags;
 };
