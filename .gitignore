@@ -29,3 +29,16 @@ dist-ssr
 .env.development.local
 .env.test.local
 .env.production.local
+# Security: never commit secrets, env files, or private keys
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.pem
+*.key
+*.jks
+*.p12
+*.pfx
+*firebase-adminsdk*.json
+firebase-credentials.json
